@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.2.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.2.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -29,6 +29,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   candidate scoring, reporting-period + period-column picking, derived grand
   totals (current+non-current, attributable+NCI); `period`/`field_meta`/
   `components` API output.
+- [x] **0.2.1** — Fix: upload API returns `period`/`field_meta`/`components`
+  (handler whitelist dropped them in 0.2.0).
 
 ## Roadmap (backlog, unordered)
 

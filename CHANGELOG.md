@@ -7,6 +7,14 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.2.1] - 2026-12-13
+
+### Fixed
+
+- `POST /api/upload` response now includes `period`, `field_meta`, and
+  `components` (response whitelist dropped them in 0.2.0, so the frontend
+  period label never rendered). HTTP self-check asserts the keys.
+
 ## [0.2.0] - 2026-12-13
 
 ### Added
@@ -87,7 +95,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.2.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.2.1...HEAD
+[0.2.1]: https://example.invalid/lapkeu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://example.invalid/lapkeu/compare/v0.1.2...v0.2.0
 [0.1.2]: https://example.invalid/lapkeu/compare/v0.1.1...v0.1.2
 [0.1.1]: https://example.invalid/lapkeu/compare/v0.1.0...v0.1.1

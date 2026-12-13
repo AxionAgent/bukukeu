@@ -60,8 +60,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.2.0", server.VERSION
-assert "V0.2.0" in open("index.html").read()
+assert server.VERSION == "0.2.1", server.VERSION
+assert "V0.2.1" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -160,6 +160,7 @@ try:
     assert result["summary_source"] == "nlp-template", result
     assert result["pages"] == 1, result
     assert result["currency"]["code"] == "IDR", result
+    assert "period" in result and "field_meta" in result and "components" in result, list(result.keys())
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
 finally:
     srv.shutdown()
