@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.5", server.VERSION
-assert "V1.0.0-alpha.5" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.6", server.VERSION
+assert "V1.0.0-alpha.6" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -494,6 +494,13 @@ assert server.compute_metrics({**_pfz["fields"], **_pfz["components"]}, _pfz["co
 assert _pfz["field_meta"]["current_liabilities"]["match"] == "fuzzy", _pfz["field_meta"]
 _pprec = server.parse_financials("Total Aset Lancar 9.999.999\nTotal Aset 2.222.222\n")
 assert _pprec["fields"]["total_assets"] == 2222222, _pprec["fields"]  # fuzzy must not confuse subset labels
+from app.ontology import normalize_label as _nl
+assert _nl("Total Non-Current Liabilities") == _nl("total non current liabilities"), _nl("Total Non-Current Liabilities")
+assert "liabil" in _nl("liabilities").split(), _nl("liabilities")  # EN stemmer active; ID words pass through
+assert _nl("Aset Lancar") == "aset lancar", _nl("Aset Lancar")
+_ps = server.parse_financials("Total Current Liability 5.000.000 4.500.000\n")
+assert _ps["components"]["current_liabilities"] == 5000000, _ps["components"]
+assert _ps["field_meta"]["current_liabilities"]["match"] == "fuzzy", _ps["field_meta"]
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]

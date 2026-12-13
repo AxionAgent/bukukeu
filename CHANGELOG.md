@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.6] - 2026-12-13
+
+### Added
+- NLTK layer in parser combo (now regex + rapidfuzz + nltk): `normalize_label` in `app/ontology.py` tokenizes (NLTK `RegexpTokenizer`) and Porter-stems both query labels and ontology phrases before fuzzy compare — hyphen/apostrophe/paren variants normalize identically (`Non-Current` == `non current`), singular/plural collapse (`Liability` == `liabilities` after stemming), ID words pass through unchanged. Algorithmic only, no `nltk_data` download; stdlib `re` fallback when nltk absent. `nltk==3.10.4` pinned. Regression units added; golden set unchanged 6/6.
+
 ## [1.0.0-alpha.5] - 2026-12-13
 
 ### Added

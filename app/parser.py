@@ -386,13 +386,13 @@ def _fuzzy_index(lines):
     candidates get a small scoring bonus in parse_financials."""
     if _rf_process is None:
         return {}
-    from app.ontology import PHRASE_CHOICES, FUZZY_CUTOFF
-    phrases = [p for p, _ in PHRASE_CHOICES]
+    from app.ontology import PHRASE_CHOICES, PHRASES_NORM, FUZZY_CUTOFF, normalize_label
+    phrases = PHRASES_NORM
     hits, cache = {}, {}
     for i, line in enumerate(lines):
         if not amounts_in_line(line):
             continue
-        lab = re.sub(r"\s+", " ", re.sub(r"[()]", " ", _label_before(line))).strip()
+        lab = normalize_label(_label_before(line))
         if not lab or len(lab) > 80:
             continue
         if lab not in cache:

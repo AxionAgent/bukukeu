@@ -5,6 +5,25 @@ that regex misses (synonyms, word order, typos) are fuzzy-matched against these
 phrases with rapidfuzz token_sort_ratio. Single-token fields (ebitda, eps) are
 regex-only by design — one-word fuzzy matching is all false positives.
 """
+import re as _re
+
+try:
+    from nltk.stem import PorterStemmer as _PorterStemmer
+    from nltk.tokenize import RegexpTokenizer as _RegexpTokenizer
+    _TOKENIZER = _RegexpTokenizer(r"[a-z0-9]+")
+    _STEMMER = _PorterStemmer()
+except ImportError:  # ponytail: stdlib fallback; pip install -r requirements.txt
+    _TOKENIZER = _STEMMER = None
+
+
+def normalize_label(s):
+    """NLTK tokenize + stem → canonical label, applied to BOTH query labels
+    and ontology phrases. Hyphens/apostrophes/parens become token boundaries
+    (`non-current` == `non current`); ID words pass the EN stemmer unchanged.
+    Algorithmic only — no nltk_data download needed."""
+    if _TOKENIZER is not None:
+        return " ".join(_STEMMER.stem(t) for t in _TOKENIZER.tokenize(s.lower()))
+    return " ".join(_re.findall(r"[a-z0-9]+", s.lower()))
 
 FUZZY_CUTOFF = 88  # token_sort_ratio threshold; subset labels like
 # "total aset lancar" vs phrase "total aset" score ~77 and stay rejected.
@@ -87,3 +106,6 @@ FIELD_PHRASES = {
 
 # Flat [(phrase, field)] choice list for rapidfuzz process.extractOne.
 PHRASE_CHOICES = [(p, f) for f, phrases in FIELD_PHRASES.items() for p in phrases]
+
+# Normalized phrase strings, index-aligned with PHRASE_CHOICES.
+PHRASES_NORM = [normalize_label(p) for p, _ in PHRASE_CHOICES]

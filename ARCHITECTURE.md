@@ -75,10 +75,13 @@ text, or >500 pages, `502` ClamAV error.
 
 Regex `FIELDS` patterns (primary) + rapidfuzz fuzzy label matching
 (`token_sort_ratio`, cutoff 88) against canonical ID/EN phrases in
-`app/ontology.py` (second opinion for synonyms/typos/word order) +
-structure-aware scoring (statement regions, year headers, canonical
-labels). Fuzzy-only wins carry `"match": "fuzzy"` in `field_meta`;
-without rapidfuzz installed the parser degrades to regex-only.
+`app/ontology.py` (second opinion for synonyms/typos/word order).
+Labels and phrases are normalized with NLTK tokenize + Porter stemming
+(`normalize_label`) so hyphen/apostrophe and singular/plural variants
+compare equal; structure-aware scoring (statement regions, year
+headers, canonical labels) picks winners. Fuzzy-only wins carry
+`"match": "fuzzy"` in `field_meta`; without rapidfuzz/nltk installed
+the parser degrades gracefully (regex-only / stdlib normalization).
 
 ## Security notes
 
