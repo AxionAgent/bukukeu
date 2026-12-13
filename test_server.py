@@ -60,8 +60,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.1.2", server.VERSION
-assert "V0.1.2" in open("index.html").read()
+assert server.VERSION == "0.2.0", server.VERSION
+assert "V0.2.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -75,6 +75,42 @@ pe = server.parse_financials("Total ekuitas yang dapat diatribusikan kepada pemi
 assert pe["fields"]["equity"] == 159, pe
 pe2 = server.parse_financials("Total ekuitas yang dapat diatribusikan 155\n")
 assert pe2["fields"]["equity"] == 155, pe2
+#+4 reversed comparative columns — heading + two column years, period column pick not first
+rp = server.parse_financials(
+    "Laporan Keuangan 30 Juni 2025\n"
+    "LAPORAN POSISI KEUANGAN\n"
+    "31 Desember 2024 30 Juni 2025\n"
+    "TOTAL ASET 1111111 2222222\n"
+)
+assert rp["fields"]["total_assets"] == 2222222, f"reversed cols: {rp['fields']}"
+assert rp["period"]["year"] == 2025, f"period: {rp['period']}"
+
+#+5 prose vs balance-region table context
+pb = server.parse_financials(
+    "Total aset perusahaan adalah sebesar 9999999 dan liabilitas 5555555\n"
+    "LAPORAN POSISI KEUANGAN\n"
+    "TOTAL ASET 5555555\n"
+)
+assert pb["fields"]["total_assets"] == 5555555, f"prose context: {pb['fields']}"
+assert pb["field_meta"]["total_assets"]["table"] == "balance", f"meta table: {pb['field_meta']}"
+
+#+6 missing grand total derivation (current+noncurrent children)
+mg = server.parse_financials(
+    "Total Aset Lancar 1000000\nTotal Aset Tidak Lancar 2000000\n"
+)
+assert mg["fields"]["total_assets"] == 3000000, f"derivation: {mg['fields']}"
+assert mg["field_meta"]["total_assets"]["level"] == "derived_total", f"meta level: {mg['field_meta']}"
+assert "current_assets" not in mg["fields"], "current_assets should be popped into components"
+assert mg["components"]["current_assets"] == 1000000, f"components: {mg['components']}"
+
+#+7 NCI derivation — attributable 155 + nci 4 no TOTAL EKUITAS
+nk = server.parse_financials(
+    "Total ekuitas yang dapat diatribusikan kepada pemilik entitas induk 155\n"
+    "Kepentingan nonpengendali 4\n"
+)
+# attributable-only doc: subtotal equity + nci component -> derived total 159
+assert nk["fields"]["equity"] == 159, f"nci derivation: {nk['fields']}"
+assert nk["components"]["nci"] == 4, f"nci component: {nk['components']}"
 
 
 def make_pdf(lines):
@@ -141,6 +177,10 @@ if os.path.exists(REAL_PDF):
     assert pr["fields"]["total_liabilities"] == 59121646126, pr["fields"]
     assert pr["fields"]["cash"] == 69238839440, pr["fields"]
     assert pr["fields"]["equity"] == 159567376010, pr["fields"]
+    assert pr["period"]["year"] == 2025, pr["period"]
+    assert pr["field_meta"]["total_assets"]["level"] == "grand_total", pr["field_meta"]
+    assert pr["field_meta"]["equity"]["level"] == "grand_total", pr["field_meta"]
+    assert abs(pr["fields"]["total_assets"] - pr["fields"]["total_liabilities"] - pr["fields"]["equity"]) < 1.0
     assert "ebitda" not in pr["fields"], pr["fields"]
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])
 

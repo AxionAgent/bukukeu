@@ -75,6 +75,7 @@ summary_source, excerpt}` (+ `llm_error` when the LLM failed). Errors:
 ## Known limits
 
 - Scanned/image PDFs → 422 (no OCR pipeline yet).
-- Multi-year tables: first number after the label (usually latest year).
+- Comparative tables: period column picked when header years detected;
+  otherwise first amount column. Full per-year field sets not extracted.
 - Mixed-currency consolidated columns: document currency + per-line
   `field_currency` only, no column-level handling.

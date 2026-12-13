@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.1.2 - Upload PDF Finance Report</title>
+<title>LapKeu V0.2.0 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -41,7 +41,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.1.2</h1>
+<h1>LapKeu V0.2.0</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone" role="button" aria-label="Upload PDF finance report" tabindex="0">
@@ -86,7 +86,7 @@ function renderResult(res){
 resultDiv.replaceChildren();
 const h=document.createElement('h2');h.textContent=[res.company||'Financial report',res.years&&res.years[0]?'('+res.years[0]+')':''].join(' ').trim();resultDiv.appendChild(h);
 const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.name?' ('+cur.name+')':'')+' · '+cur.confidence+' · '+cur.source):'Currency: not detected';
-const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
+const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',res.period&&res.period.year?'period: '+res.period.year:'',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
 if(res.summary){const p=document.createElement('p');p.textContent=res.summary;resultDiv.appendChild(p);}
 const f=res.fields||{};
 const h3=document.createElement('h3');h3.textContent='Extracted financials';resultDiv.appendChild(h3);

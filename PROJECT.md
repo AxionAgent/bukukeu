@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.1.2** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.2.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -25,11 +25,15 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   (assets/liabilities), `Kas dan bank` cash label, prose-EBITDA guard.
 - [x] **0.1.2** — Equity prefers total incl. non-controlling interest over
   attributable-to-parent subtotal (attributable kept as fallback).
+- [x] **0.2.0** — Structure-aware NLP: statement regions, hierarchy-aware
+  candidate scoring, reporting-period + period-column picking, derived grand
+  totals (current+non-current, attributable+NCI); `period`/`field_meta`/
+  `components` API output.
 
 ## Roadmap (backlog, unordered)
 
 - OCR for scanned/image PDFs (currently 422).
-- Multi-year table columns (per-year fields instead of first number).
+- Per-year field sets (full multi-year extraction beyond the period column).
 - Mixed-currency statements at column level.
 - Real LLM key configuration + summary quality check against the template.
 - History/multi-file comparison, export (CSV/JSON download).

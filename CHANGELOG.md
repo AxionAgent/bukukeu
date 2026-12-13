@@ -7,6 +7,23 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.2.0] - 2026-12-13
+
+### Added
+
+- Structure-aware NLP: every label match is a scored candidate — statement-table
+  region (balance/income/cashflow/changes), hierarchy level (grand total vs
+  subtotal vs component), canonical-label bonus, prose-sentence penalty,
+  note-header (empty-label) penalty.
+- Reporting-period detection (first full date in front matter) and
+  period-column picking in comparative tables (`amounts_in_line`:
+  thousand-grouped amount columns, note refs/decimals excluded).
+- Hierarchy derivation: missing grand totals = current + non-current children;
+  total equity = attributable-to-parent subtotal + non-controlling interest.
+- API adds `period`, `field_meta` (level/table/column_year per field) and
+  `components` (current/non-current assets & liabilities, NCI); upload page
+  shows the reporting period.
+
 
 ## [0.1.2] - 2026-12-13
 
@@ -70,7 +87,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.1.2...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.2.0...HEAD
+[0.2.0]: https://example.invalid/lapkeu/compare/v0.1.2...v0.2.0
 [0.1.2]: https://example.invalid/lapkeu/compare/v0.1.1...v0.1.2
 [0.1.1]: https://example.invalid/lapkeu/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/lapkeu/compare/v0.0.1...v0.1.0

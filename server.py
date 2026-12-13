@@ -38,6 +38,12 @@ FIELDS = {
     "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
     "cash": r"(kas\s+dan\s+setara\s+kas|kas\s+dan\s+bank|cash\s+and\s+cash\s+equivalents|cash\s+on\s+hand\s+and\s+cash\s+in\s+banks?)",
     "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|basic\s+eps|diluted\s+eps|\beps\b)",
+    # hierarchy components (extracted for derivation, reported under "components")
+    "current_assets": r"(total\s+aset\s+lancar|jumlah\s+aset\s+lancar|total\s+current\s+assets)",
+    "noncurrent_assets": r"(total\s+aset\s+tidak\s+lancar|total\s+non[-\s]?current\s+assets)",
+    "current_liabilities": r"(total\s+liabilitas\s+jangka\s+pendek|total\s+current\s+liabilities)",
+    "noncurrent_liabilities": r"(total\s+liabilitas\s+jangka\s+panjang|total\s+non[-\s]?current\s+liabilities)",
+    "nci": r"(kepentingan\s+nonpengendali|non[-\s]?controlling\s+interests?)",
 }
 # reject "other income" style lines for main fields
 SKIP_IF = {
@@ -88,6 +94,110 @@ def first_value_in_line(line):
             continue
         return value
     return None
+
+_MONTHS = {
+    "januari": 1, "january": 1, "jan": 1, "februari": 2, "february": 2, "feb": 2,
+    "maret": 3, "march": 3, "mar": 3, "april": 4, "apr": 4, "mei": 5, "may": 5,
+    "juni": 6, "june": 6, "jun": 6, "juli": 7, "july": 7, "jul": 7,
+    "agustus": 8, "august": 8, "agu": 8, "aug": 8, "september": 9, "sep": 9, "sept": 9,
+    "oktober": 10, "october": 10, "okt": 10, "oct": 10, "november": 11, "nov": 11,
+    "desember": 12, "december": 12, "des": 12, "dec": 12,
+}
+
+
+def detect_period(text, years):
+    """Reporting period from first full date in the front matter (cover/statements)."""
+    head = text[:20000]
+    m = re.search(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(20\d\d)\b", head)
+    if m and m.group(2).lower() in _MONTHS:
+        return {"year": int(m.group(3)), "date": m.group(0)}
+    m = re.search(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(20\d\d)\b", head)
+    if m and m.group(1).lower() in _MONTHS:
+        return {"year": int(m.group(3)), "date": m.group(0)}
+    return {"year": years[0] if years else None, "date": None}
+
+
+def amounts_in_line(line):
+    """Orderedamount-column values: thousand-grouped (9.999.999 / 1,234,567) or plain >=6-digit ints.
+    Excludes years, page/note refs (5,31,32), decimals like EPS 0.86."""
+    out = []
+    for m in NUM_RE.finditer(line):
+        raw = m.group()
+        t = raw.strip("()")
+        if re.fullmatch(r"(19|20)\d\d", t):
+            continue
+        if re.fullmatch(r"\d{1,3}([.,]\d{3})+([.,]\d{1,2})?", t) or (t.isdigit() and len(t) >= 6):
+            out.append(parse_number(raw))
+    return out
+
+
+STATEMENT_HEADINGS = [
+    ("balance", r"(laporan\s+posisi\s+keuangan|statement\s+of\s+financial\s+position)"),
+    ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income)|income\s+statement)"),
+    ("cashflow", r"(laporan\s+arus\s+kas|statement\s+of\s+cash\s+flows?)"),
+    ("changes", r"(laporan\s+perubahan\s+ekuitas|statement\s+of\s+changes\s+in\s+equity)"),
+]
+FIELD_REGION = {
+    "total_assets": "balance", "total_liabilities": "balance", "equity": "balance", "cash": "balance",
+    "current_assets": "balance", "noncurrent_assets": "balance",
+    "current_liabilities": "balance", "noncurrent_liabilities": "balance", "nci": "balance",
+    "revenue": "income", "gross_profit": "income", "operating_income": "income",
+    "net_income": "income", "ebitda": "income", "eps": "income",
+}
+CANONICAL = {
+    "total_assets": {"total aset", "jumlah aset", "total assets"},
+    "total_liabilities": {"total liabilitas", "jumlah liabilitas", "total liabilities"},
+    "equity": {"total ekuitas", "jumlah ekuitas", "total equity"},
+    "cash": {"kas dan setara kas", "kas dan bank", "cash and cash equivalents", "cash on hand and cash in banks"},
+}
+_PROSE_WORDS = ("merupakan", "menunjukkan", "adalah", "dibagi", "persentase", "represents", "defined as")
+
+
+def statement_regions(lines):
+    """Per-line statement-table region + detected column years per region.
+    Region runs from a statement heading to the next heading or notes section."""
+    region_of = [None] * len(lines)
+    columns = {}
+    heads = [(name, re.compile(pat, re.I)) for name, pat in STATEMENT_HEADINGS]
+    notes_rx = re.compile(r"(catatan atas laporan|notes to (the )?financial)", re.I)
+    current = None
+    for i, line in enumerate(lines):
+        hit = next((name for name, rx in heads if rx.search(line)), None)
+        if hit and len(line) < 160:
+            current = hit
+        elif notes_rx.search(line) and len(line) < 160:
+            current = None
+        region_of[i] = current
+        if current and current not in columns:
+            years = [int(y) for y in re.findall(r"\b(20\d\d)\b", line)]
+            if years and not amounts_in_line(line):
+                seen = []
+                for y in years:
+                    if y not in seen:
+                        seen.append(y)
+                if len(seen) >= 2 or re.search(r"(tahun|year|periode|period|as\s+of)", line, re.I):
+                    columns[current] = seen
+    return region_of, columns
+
+
+def _label_before(line):
+    m = NUM_RE.search(line)
+    text = line[:m.start()] if m else line
+    return re.sub(r"\s+", " ", text).strip(" .:*-–—").lower()
+
+
+def _level(field, low):
+    if field in ("current_assets", "noncurrent_assets", "current_liabilities", "noncurrent_liabilities"):
+        return "subtotal"
+    if field == "nci":
+        return "component"
+    if field == "equity" and ("diatribusikan" in low or "attributable" in low):
+        return "subtotal"
+    if field in ("total_assets", "total_liabilities", "equity"):
+        return "grand_total"
+    if field == "cash":
+        return "component"
+    return "line_item"
 
 
 def detect_scale(text):
@@ -180,47 +290,83 @@ def detect_currency(text):
 def parse_financials(text):
     mult, scale_name = detect_scale(text)
     currency = detect_currency(text)
-    fields, evidence, field_currency = {}, {}, {}
+    fields, evidence, field_currency, field_meta = {}, {}, {}, {}
     lines = text.splitlines()
+    years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
+    period = detect_period(text, years)
+    region_of, columns = statement_regions(lines)
     for field, pattern in FIELDS.items():
         rx = re.compile(pattern, re.I)
-        pending = None  # equity fallback: attributable-to-parent value if no total-equity line exists
+        home = FIELD_REGION.get(field)
+        best = None  # (score, value, line, meta) — hierarchy/table/period-aware candidate choice
         for idx, line in enumerate(lines):
             if not rx.search(line):
                 continue
             low = line.lower()
             if any(s in low for s in SKIP_IF.get(field, ())):
                 continue
-            value = first_value_in_line(line)
-            if value is None and idx + 1 < len(lines) and field != "ebitda":  # prose EBITDA mentions carry no same-line value
-                value = first_value_in_line(lines[idx + 1])
+            region = region_of[idx]
+            col_years = columns.get(region) if region else None
+            amounts = amounts_in_line(line)
+            value, col_year = None, None
+            if amounts:
+                if col_years and period["year"] in col_years and col_years.index(period["year"]) < len(amounts):
+                    value = amounts[col_years.index(period["year"])]
+                    col_year = period["year"]
+                else:
+                    value = amounts[0]
+            else:
+                value = first_value_in_line(line)
+                if value is None and idx + 1 < len(lines) and field != "ebitda":  # prose EBITDA mentions carry no same-line value
+                    value = first_value_in_line(lines[idx + 1])
             if value is None:
                 continue
+            score = 0
+            if region is not None and home is not None:
+                score += 50 if region == home else -40
+            if field == "total_assets" and (("lancar" in low and "tidak lancar" not in low) or "non-current" in low or "noncurrent" in low or re.search(r"\bcurrent\b", low)):
+                score -= 70  # component subtotal, not grand total
+            if field == "total_liabilities" and re.search(r"jangka\s+(pendek|panjang)|\bcurrent\b|non[-\s]?current", low):
+                score -= 70
             if field == "equity" and ("diatribusikan" in low or "attributable" in low):
-                if pending is None:
-                    pending = (value, line)
-                continue
-            is_eps = field == "eps"
-            fields[field] = value if is_eps else value * mult
+                score -= 80  # attributable-to-parent subtotal; total incl. NCI wins
+            label = _label_before(line)
+            if label in CANONICAL.get(field, ()):
+                score += 40
+            if any(w in label for w in _PROSE_WORDS):
+                score -= 40  # prose sentence, not a table row
+            if not label:
+                score -= 40  # note-number header / amounts-only line, not a labelled row
+            if best is None or score > best[0]:
+                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year})
+        if best is not None:
+            _, value, line, meta = best
+            fields[field] = value if field == "eps" else value * mult
             evidence[field] = line.strip()[:200]
+            field_meta[field] = meta
             line_currency = currency_in_line(line)
             if line_currency:
                 field_currency[field] = line_currency
-            break
-        if pending is not None and field not in fields:
-            fields[field] = pending[0] if field == "eps" else pending[0] * mult
-            evidence[field] = pending[1].strip()[:200]
-            line_currency = currency_in_line(pending[1])
-            if line_currency:
-                field_currency[field] = line_currency
-    years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
+    # hierarchy derivation: parent = sum of children when grand total line is absent
+    for parent, a, b in (("total_assets", "current_assets", "noncurrent_assets"),
+                         ("total_liabilities", "current_liabilities", "noncurrent_liabilities")):
+        if parent not in fields and a in fields and b in fields:
+            fields[parent] = fields[a] + fields[b]
+            evidence[parent] = f"derived: {a} + {b}"
+            field_meta[parent] = {"level": "derived_total", "table": field_meta.get(a, {}).get("table"), "column_year": period["year"]}
+    if "equity" in fields and "nci" in fields and field_meta.get("equity", {}).get("level") == "subtotal":
+        fields["equity"] += fields["nci"]
+        evidence["equity"] += " + nci (derived total incl. NCI)"
+        field_meta["equity"] = {**field_meta["equity"], "level": "derived_total"}
+    components = {k: fields.pop(k) for k in ("current_assets", "noncurrent_assets", "current_liabilities", "noncurrent_liabilities", "nci") if k in fields}
     company = None
     m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])
     if m:
         company = re.sub(r"\s+", " ", m.group(1)).strip()
     return {"fields": fields, "evidence": evidence, "scale": scale_name,
             "currency": currency, "field_currency": field_currency,
-            "years": years, "company": company}
+            "years": years, "company": company, "period": period,
+            "field_meta": field_meta, "components": components}
 
 
 def _ratio(num, den):
