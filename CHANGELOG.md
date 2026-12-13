@@ -5,6 +5,14 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.12.0] - 2026-12-13
+
+### Changed (frontend)
+- Result section order is now **Extracted financials → Ratios → Source lines** (Ratios moved above Source lines).
+
+### Removed (frontend)
+- **Edit values** toggle and **Reset to extracted values** button deleted, with the edit-mode inputs, `recalc()` JS, and `editedFields` persistence. Extracted values are display-only (formatted M/B/T). Server `POST /api/recalc` endpoint remains but is no longer used by the frontend.
+
 ## [0.11.2] - 2026-12-13
 
 ### Fixed (frontend)
