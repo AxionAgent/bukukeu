@@ -748,14 +748,32 @@ def validate_upload(data):
     return {**info, "ok": True}
 
 
+def _content_fingerprint(parsed):
+    """Hash of parsed statement content (company+period+currency+fields).
+
+    Byte sha256 differs on visual-only changes (font/color); this groups
+    same-statement uploads for dataset dedupe without dropping layout variants.
+    None when no fields parsed (avoids colliding all no-text PDFs).
+    """
+    if not parsed or not parsed.get("fields"):
+        return None
+    canon = {
+        "company": re.sub(r"\s+", " ", (parsed.get("company") or "").strip().lower()),
+        "currency": (parsed.get("currency") or {}).get("code"),
+        "period": parsed.get("period"),
+        "fields": parsed["fields"],
+    }
+    return hashlib.sha256(json.dumps(canon, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
 def archive_upload(data, filename, parsed, pages, verdict):
     """Store validated PDF under a content-derived name + sidecar metadata JSON. Dedupes by sha256."""
     sha = hashlib.sha256(data).hexdigest()
+    fp = _content_fingerprint(parsed)
     folder = _upload_dir()
     os.makedirs(folder, exist_ok=True)
     existing = next((n for n in os.listdir(folder) if n.endswith(f"_{sha[:12]}.pdf")), None)
     if existing:
-        return {"stored_as": existing, "sha256": sha, "duplicate": True}
+        return {"stored_as": existing, "sha256": sha, "duplicate": True, "content_fingerprint": fp}
     parsed = parsed or {}
     company = parsed.get("company")
     stem_src = company or os.path.splitext(os.path.basename(filename or ""))[0]
@@ -767,11 +785,12 @@ def archive_upload(data, filename, parsed, pages, verdict):
         with open(os.path.join(folder, stored_as), "xb") as fh:
             fh.write(data)
     except FileExistsError:
-        return {"stored_as": stored_as, "sha256": sha, "duplicate": True}
+        return {"stored_as": stored_as, "sha256": sha, "duplicate": True, "content_fingerprint": fp}
     meta = {
         "original_filename": os.path.basename(filename or ""),
         "stored_as": stored_as,
         "sha256": sha,
+        "content_fingerprint": fp,
         "size_bytes": len(data),
         "pages": pages,
         "uploaded_at": now.isoformat(timespec="seconds"),
@@ -783,7 +802,7 @@ def archive_upload(data, filename, parsed, pages, verdict):
     }
     with open(os.path.join(folder, stored_as[:-4] + ".json"), "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2, ensure_ascii=False)
-    return {"stored_as": stored_as, "sha256": sha, "duplicate": False}
+    return {"stored_as": stored_as, "sha256": sha, "duplicate": False, "content_fingerprint": fp}
 
 
 def parse_multipart(content_type, body):
@@ -847,7 +866,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return archive_upload(data, filename, parsed_, pages, verdict)
             except Exception as e:
-                return {"stored_as": None, "sha256": None, "duplicate": False, "archive_error": str(e)}
+                return {"stored_as": None, "sha256": None, "duplicate": False, "content_fingerprint": None, "archive_error": str(e)}
 
         try:
             text, pages = extract_pdf_text(data)
@@ -855,7 +874,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(422, {"error": str(e)})
         if len(text.strip()) < 50:
             arch = _try_archive(None)
-            return self._json(422, {"error": "No extractable text found. Scanned/image PDF needs OCR — not supported yet.", "filename": os.path.basename(filename), "pages": pages, "stored_as": arch["stored_as"], "sha256": arch["sha256"], "duplicate": arch["duplicate"], "scan": verdict["scan"], **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {})})
+            return self._json(422, {"error": "No extractable text found. Scanned/image PDF needs OCR — not supported yet.", "filename": os.path.basename(filename), "pages": pages, "stored_as": arch["stored_as"], "sha256": arch["sha256"], "duplicate": arch["duplicate"], "content_fingerprint": arch.get("content_fingerprint"), "scan": verdict["scan"], **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {})})
         parsed = parse_financials(text)
         arch = _try_archive(parsed)
         metrics = compute_metrics(parsed["fields"], parsed.get("comparatives"), parsed["period"].get("months"))
@@ -887,6 +906,7 @@ class Handler(BaseHTTPRequestHandler):
             "stored_as": arch["stored_as"],
             "sha256": arch["sha256"],
             "duplicate": arch["duplicate"],
+            "content_fingerprint": arch.get("content_fingerprint"),
             "scan": verdict["scan"],
             **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {}),
             **({"llm_error": llm_error} if llm_error else {}),

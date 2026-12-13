@@ -7,6 +7,12 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.6.0] - 2026-12-13
+
+### Added
+
+- `content_fingerprint` in sidecar + upload response: sha256 of company+period+currency+parsed fields. Groups same-statement uploads that differ only visually (font/color/filename → different byte sha256, both stored) for dataset dedupe; `null` when no fields parsed.
+
 ## [0.5.0] - 2026-12-13
 
 ### Added
@@ -144,7 +150,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.5.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.6.0...HEAD
+[0.6.0]: https://example.invalid/lapkeu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://example.invalid/lapkeu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://example.invalid/lapkeu/compare/v0.3.1...v0.4.0
 [0.3.1]: https://example.invalid/lapkeu/compare/v0.3.0...v0.3.1

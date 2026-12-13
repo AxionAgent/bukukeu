@@ -61,8 +61,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.5.0", server.VERSION
-assert "V0.5.0" in open("index.html").read()
+assert server.VERSION == "0.6.0", server.VERSION
+assert "V0.6.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -235,6 +235,18 @@ assert _meta["fields"], _meta
 _arch2 = server.archive_upload(_sample_pdf, "other name.pdf", _parsed, _pages, _verdict)
 assert _arch2["duplicate"] and _arch2["stored_as"] == _arch1["stored_as"], _arch2
 assert len([n for n in os.listdir(_updir) if n.endswith(".pdf")]) == 1, os.listdir(_updir)
+# same statement, different bytes (visual variant) -> stored, same content fingerprint
+_variant_pdf = make_pdf(SAMPLE.splitlines() + ["Catatan tambahan tidak mengubah angka."])
+_vtext, _vpages = server.extract_pdf_text(_variant_pdf)
+_vparsed = server.parse_financials(_vtext)
+_vverdict = server.validate_upload(_variant_pdf)
+assert _vverdict["ok"], _vverdict
+_arch3 = server.archive_upload(_variant_pdf, "font diperbesar.pdf", _vparsed, _vpages, _vverdict)
+assert not _arch3["duplicate"] and _arch3["sha256"] != _arch1["sha256"], _arch3
+assert _arch1["content_fingerprint"] and _arch3["content_fingerprint"] == _arch1["content_fingerprint"], (_arch3, _arch1)
+_vmeta = json.load(open(os.path.join(_updir, _arch3["stored_as"][:-4] + ".json")))
+assert _vmeta["content_fingerprint"] == _arch1["content_fingerprint"], _vmeta
+assert server._content_fingerprint(None) is None
 
 
 def make_js_pdf(lines):
@@ -291,6 +303,7 @@ try:
     assert "period" in result and "field_meta" in result and "components" in result and "comparatives" in result, list(result.keys())
     assert result["stored_as"] and result["scan"] in ("clean", "unavailable"), result
     assert os.path.exists(os.path.join(_updir, result["stored_as"])), result["stored_as"]
+    assert result["content_fingerprint"] and result["content_fingerprint"] == _arch1["content_fingerprint"], result
     assert result["metrics"]["period_months"] == 12, result["metrics"]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
 finally:
