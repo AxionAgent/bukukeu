@@ -4,7 +4,7 @@ Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
 optional LLM summary.
 
-Current version: **V0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
+Current version: **V0.3.1** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
 follows [Semantic Versioning](https://semver.org/): see
 [Versioning](#versioning).
 
@@ -30,7 +30,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V0.3.0", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V0.3.1", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -79,6 +79,21 @@ OPENAI_API_KEY=… OPENAI_MODEL=gpt-4o-mini OPENAI_BASE_URL=https://api.openai.c
    statement, then scale phrase, then document voting; unknown instead of
    guessing. See [ARCHITECTURE.md](ARCHITECTURE.md).
 4. Ratios: margins, ROA, ROE, debt/equity, asset turnover.
+
+## Eval corpus (golden set)
+
+`eval_reports.py` scores the parser against hand-checked ground truth —
+use it when adding reports in other languages/currencies/scales/layouts:
+
+    cp path/to/report.pdf corpus/<name>.pdf
+    python3 eval_reports.py --init <name> corpus/<name>.pdf  # skeleton from parser
+    # edit corpus/<name>.expected.json with TRUE statement values, then:
+    python3 eval_reports.py            # all reports (exit 1 on any FAIL)
+    python3 eval_reports.py <name>...  # subset
+
+Expected JSON: `fields` (null = expect absent, omit = unchecked), `currency`,
+`period_year`, `period_months`, `balance`, `metrics`, `tolerance`, `strict`.
+PDFs are gitignored fixtures; missing PDF = SKIP. Seeded entry: TOSK H1 2025.
 
 ## Versioning
 

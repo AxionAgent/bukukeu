@@ -7,6 +7,20 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.3.1] - 2026-12-13
+
+### Added
+
+- `eval_reports.py` golden-set harness + `corpus/` expected-JSON pairs
+  (seeded with TOSK H1 2025): per-report field/currency/period/balance/
+  metrics accuracy, `--init` skeleton generation, PASS/FAIL/SKIP summary.
+
+### Fixed
+
+- EN/US headings `CONSOLIDATED BALANCE SHEETS` and `STATEMENTS OF
+  OPERATIONS` now open statement regions, so period-column picking works
+  for US-style layouts (previously first amount column always won).
+
 ## [0.3.0] - 2026-12-13
 
 ### Added
@@ -113,7 +127,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.3.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.3.1...HEAD
+[0.3.1]: https://example.invalid/lapkeu/compare/v0.3.0...v0.3.1
 [0.3.0]: https://example.invalid/lapkeu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://example.invalid/lapkeu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://example.invalid/lapkeu/compare/v0.1.2...v0.2.0

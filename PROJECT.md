@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.3.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -34,6 +34,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - [x] **0.3.0** — Period-consistent ratios: prior-column comparatives
   captured (avg assets/equity), interim periods annualized (×12/months);
   `roa_period`/`roe_period`/`asset_turnover_period` + `comparatives` output.
+- [x] **0.3.1** — Golden-set eval harness (`eval_reports.py` + `corpus/` pairs):
+  field/currency/period/metrics accuracy vs hand-checked ground truth.
 
 ## Roadmap (backlog, unordered)
 

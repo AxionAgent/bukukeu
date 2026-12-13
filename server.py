@@ -132,10 +132,10 @@ def amounts_in_line(line):
 
 
 STATEMENT_HEADINGS = [
-    ("balance", r"(laporan\s+posisi\s+keuangan|statement\s+of\s+financial\s+position)"),
-    ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income)|income\s+statement)"),
+    ("balance", r"(laporan\s+posisi\s+keuangan|statement\s+of\s+financial\s+position|balance\s+sheets?)"),
+    ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income|operations)|income\s+statement)"),
     ("cashflow", r"(laporan\s+arus\s+kas|statement\s+of\s+cash\s+flows?)"),
-    ("changes", r"(laporan\s+perubahan\s+ekuitas|statement\s+of\s+changes\s+in\s+equity)"),
+    ("changes", r"(laporan\s+perubahan\s+ekuitas|statement\s+of\s+changes\s+in\s+(equity|shareholders?\s+equity)|statements?\s+of\s+shareholders?\s+equity)"),
 ]
 FIELD_REGION = {
     "total_assets": "balance", "total_liabilities": "balance", "equity": "balance", "cash": "balance",

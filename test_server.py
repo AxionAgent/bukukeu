@@ -61,8 +61,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.3.0", server.VERSION
-assert "V0.3.0" in open("index.html").read()
+assert server.VERSION == "0.3.1", server.VERSION
+assert "V0.3.1" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -135,6 +135,26 @@ assert pm["roe_period"] == round(60000000 / 4.5e8, 4) and pm["roe"] == round(2 *
 assert pm["asset_turnover_period"] == 0.8 and pm["asset_turnover"] == 1.6, pm
 assert pm["debt_to_equity"] == round(1400000000 / 600000000, 4), pm
 assert pm["period_months"] == 6 and pm["annualization_factor"] == 2.0, pm
+# eval harness: matching expectations pass, corrupted value fails naming the field
+import eval_reports
+assert eval_reports.evaluate(pi, {"fields": {"total_assets": 2000000000, "equity": 600000000}, "period_months": 6, "metrics": {"roa": 0.08}}) == []
+bad = eval_reports.evaluate(pi, {"fields": {"total_assets": 2100000000}})
+assert bad and "total_assets" in bad[0], bad
+
+# EN US-style headings + reversed columns: period column picked, prior captured
+en = server.parse_financials(
+    "For the year ended December 31, 2025\n"
+    "Reporting currency: USD\n"
+    "(in thousands)\n"
+    "CONSOLIDATED BALANCE SHEETS\n"
+    "December 31 2024 December 31 2025\n"
+    "Total assets 900,000 1,200,000\n"
+    "Total liabilities 500,000 700,000\n"
+    "Total equity 400,000 500,000\n"
+)
+assert en["fields"]["total_assets"] == 1200000000, en["fields"]
+assert en["comparatives"] == {"total_assets": 900000000, "total_liabilities": 500000000, "equity": 400000000}, en["comparatives"]
+assert en["currency"]["code"] == "USD" and en["period"]["months"] == 12, en
 
 
 def make_pdf(lines):
