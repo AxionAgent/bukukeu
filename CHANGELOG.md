@@ -5,6 +5,10 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.4] - 2026-12-13
+
+### Fixed
+- Company name missed when it contains parentheses (`PT WIJAYA KARYA (Persero) Tbk`): cover-name regex now allows `()` — previously fell back to generic "Financial report" title. `Jumlah Liabilitas Jangka Pendek` / `Jumlah Aset Tidak Lancar` labels now match current/noncurrent component patterns (current ratio no longer `n/a` on Wijaya Karya-style balance sheets). EBITDA no longer accepted from covenant prose ("EBITDA to interest at least 200%") — requires grouped-amount row; reports without an EBITDA line now correctly show none instead of a bogus `200,000`. Regression units added; golden set unchanged 6/6.
 ## [1.0.0-alpha.3] - 2026-12-13
 
 ### Fixed

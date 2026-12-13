@@ -15,9 +15,9 @@ FIELDS = {
     "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|net income per share|basic\s+eps|diluted\s+eps|\beps\b)",
     # hierarchy components (extracted for derivation, reported under "components")
     "current_assets": r"(total\s+aset\s+lancar|jumlah\s+aset\s+lancar|total\s+current\s+assets)",
-    "noncurrent_assets": r"(total\s+aset\s+tidak\s+lancar|total\s+non[-\s]?current\s+assets)",
-    "current_liabilities": r"(total\s+liabilitas\s+jangka\s+pendek|total\s+current\s+liabilities)",
-    "noncurrent_liabilities": r"(total\s+liabilitas\s+jangka\s+panjang|total\s+non[-\s]?current\s+liabilities)",
+    "noncurrent_assets": r"(total\s+aset\s+tidak\s+lancar|jumlah\s+aset\s+tidak\s+lancar|total\s+non[-\s]?current\s+assets)",
+    "current_liabilities": r"(jumlah\s+liabilitas\s+jangka\s+pendek|total\s+liabilitas\s+jangka\s+pendek|total\s+current\s+liabilities)",
+    "noncurrent_liabilities": r"(jumlah\s+liabilitas\s+jangka\s+panjang|total\s+liabilitas\s+jangka\s+panjang|total\s+non[-\s]?current\s+liabilities)",
     "nci": r"(kepentingan\s+nonpengendali|non[-\s]?controlling\s+interests?)",
     "operating_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:provided\s+by|used\s+in|from|generated\s+from)\s+(?:operating\s+activities|operations)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+operasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:operating\s+activities|aktivitas\s+operasi))",
     "investing_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:used\s+in|provided\s+by|from|generated\s+from)\s+investing\s+activities|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+investasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:investing\s+activities|aktivitas\s+investasi))",
@@ -468,6 +468,8 @@ def parse_financials(text, line_pages=None):
                             pct_src = True
             if value is None:
                 continue
+            if field == "ebitda" and not amounts:
+                continue  # covenant prose ("EBITDA to interest at least 200%") / coverage ratios are not EBITDA amounts
             score = 0
             if region is not None and home is not None:
                 score += 50 if region == home else -40
@@ -573,7 +575,7 @@ def parse_financials(text, line_pages=None):
         field_meta["equity"] = {**field_meta["equity"], "level": "derived_total"}
     components = {k: fields.pop(k) for k in ("current_assets", "noncurrent_assets", "current_liabilities", "noncurrent_liabilities", "nci") if k in fields}
     company = None
-    m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])
+    m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ()]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])
     if m:
         company = re.sub(r"\s+", " ", m.group(1)).strip()
     return {"fields": fields, "evidence": evidence, "scale": scale_name,
