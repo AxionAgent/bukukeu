@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.11.2] - 2026-12-13
+
+### Fixed (frontend)
+- Upload result crash `tr is not defined`: the 0.11.1 edit range for `fieldsTable` accidentally deleted the row/label-cell creation (`const tr=…; const c1=…`), so rendering threw after every successful upload. Restored; verified by executing `fieldsTable` in both view and edit modes.
+
 ## [0.11.1] - 2026-12-13
 
 ### Fixed (frontend)

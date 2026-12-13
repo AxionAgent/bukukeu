@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.11.1 - Upload PDF Finance Report</title>
+<title>LapKeu V0.11.2 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -56,7 +56,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.11.1</h1>
+<h1>LapKeu V0.11.2</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone">
@@ -138,6 +138,7 @@ return table([
 function fieldsTable(res){
 const t=document.createElement('table');const all={...(res.fields||{}),...(res.components||{}),...(res.editedFields||{})};const metaAll=res.field_meta||{};
 FIELD_ROWS.concat(COMP_ROWS.filter(([,k])=>k in (res.components||{}))).forEach(([label,k])=>{
+const tr=document.createElement('tr');const c1=document.createElement('td');c1.textContent=label;
 const c2=document.createElement('td');
 const val=all[k];
 if(editMode){const inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';inp.className='field-input';inp.dataset.field=k;inp.value=val===undefined||val===null?'':String(val);inp.setAttribute('aria-label',label+' value (editable, ratios recalculate on change)');
