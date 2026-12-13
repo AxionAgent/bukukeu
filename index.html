@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.11.0 - Upload PDF Finance Report</title>
+<title>LapKeu V0.11.1 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -42,6 +42,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 @media(prefers-reduced-motion:reduce){.drop-zone{transition:none}}
 #resultDiv .field-input{min-height:44px;width:9rem;max-width:100%;background:#0f172a;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:.35rem .5rem;text-align:right;font-variant-numeric:tabular-nums;font-size:.875rem}
 #resultDiv .field-input:focus{outline:2px solid var(--accent);outline-offset:1px}
+#resultDiv .field-value{font-variant-numeric:tabular-nums}
 .badge{display:inline-block;font-size:.65rem;font-weight:600;padding:.1rem .45rem;border-radius:999px;margin-left:.4rem;vertical-align:middle}
 .badge-hi{background:#064e3b;color:#6ee7b7}.badge-med{background:#713f12;color:#fcd34d}.badge-lo{background:#7f1d1d;color:#fca5a5}
 .btn{min-height:44px;padding:.5rem 1rem;background:var(--bg-subtle);color:var(--fg);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.875rem}
@@ -55,7 +56,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.11.0</h1>
+<h1>LapKeu V0.11.1</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone">
@@ -78,7 +79,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 <script>
 'use strict';
 const dropZone=document.getElementById('dropZone'),fileInput=document.getElementById('fileInput'),uploadBtn=document.getElementById('uploadBtn'),status=document.getElementById('status'),dropText=document.getElementById('dropText'),dropHint=document.getElementById('dropHint'),form=document.getElementById('uploadForm'),resultDiv=document.getElementById('resultDiv'),viewerDiv=document.getElementById('viewerDiv'),pdfFrame=document.getElementById('pdfFrame');
-let uploading=false,currentResult=null,prevResult=null;
+let uploading=false,currentResult=null,prevResult=null,editMode=false;
 const clearResult=()=>{resultDiv.replaceChildren();resultDiv.style.display='none';viewerDiv.hidden=true;pdfFrame.removeAttribute('src');};
 fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.version){const h=document.querySelector('h1');if(h)h.textContent='LapKeu '+j.version;document.title='LapKeu '+j.version+' - Upload PDF Finance Report';}}).catch(()=>{});
 const preventDefaults=e=>{e.preventDefault();e.stopPropagation();};
@@ -118,12 +119,12 @@ viewerDiv.hidden=false;pdfFrame.src='/api/files/'+encodeURIComponent(currentResu
 function collectFields(){
 const out={};resultDiv.querySelectorAll('input[data-field]').forEach(inp=>{const v=parseFloat(inp.value);if(inp.value.trim()!==''&&!Number.isNaN(v))out[inp.dataset.field]=v;});return out;
 }
-function effectiveFields(){return {...(currentResult.fields||{}),...(currentResult.components||{}),...collectFields()};}
+function effectiveFields(){return {...(currentResult.fields||{}),...(currentResult.components||{}),...(currentResult.editedFields||{}),...collectFields()};}
 async function recalc(){
 try{
-const r=await fetch('/api/recalc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:collectFields(),comparatives:currentResult.comparatives||{},months:currentResult.period?currentResult.period.months:null})});
+const r=await fetch('/api/recalc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:effectiveFields(),comparatives:currentResult.comparatives||{},months:currentResult.period?currentResult.period.months:null})});
 const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
-currentResult.metrics=j.metrics;const host=document.getElementById('metricsHost');if(host)host.replaceChildren(metricsTable(j.metrics));
+currentResult.metrics=j.metrics;currentResult.editedFields=collectFields();const host=document.getElementById('metricsHost');if(host)host.replaceChildren(metricsTable(j.metrics));
 }catch(err){showStatus('Recalc failed: '+err.message,'error');}
 }
 function metricsTable(m){
@@ -135,14 +136,15 @@ return table([
 ]);
 }
 function fieldsTable(res){
-const t=document.createElement('table');const all={...(res.fields||{}),...(res.components||{})};const metaAll=res.field_meta||{};
+const t=document.createElement('table');const all={...(res.fields||{}),...(res.components||{}),...(res.editedFields||{})};const metaAll=res.field_meta||{};
 FIELD_ROWS.concat(COMP_ROWS.filter(([,k])=>k in (res.components||{}))).forEach(([label,k])=>{
-const tr=document.createElement('tr');const c1=document.createElement('td');c1.textContent=label;
 const c2=document.createElement('td');
-const inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';inp.className='field-input';inp.dataset.field=k;inp.value=all[k]===undefined||all[k]===null?'':String(all[k]);inp.setAttribute('aria-label',label+' value (editable, ratios recalculate on change)');
+const val=all[k];
+if(editMode){const inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';inp.className='field-input';inp.dataset.field=k;inp.value=val===undefined||val===null?'':String(val);inp.setAttribute('aria-label',label+' value (editable, ratios recalculate on change)');
 inp.addEventListener('change',recalc);
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}});
-c2.appendChild(inp);
+c2.appendChild(inp);}
+else{const sp=document.createElement('span');sp.className='field-value';sp.textContent=val===undefined||val===null?'n/a':(k==='eps'?String(val):fmtMoney(val));c2.appendChild(sp);}
 const meta=metaAll[k]||{};const b=badge(meta.score);if(b)c2.appendChild(b);
 if(meta.page&&res.stored_as){const pb=document.createElement('button');pb.type='button';pb.className='page-btn';pb.textContent='p.'+meta.page;pb.setAttribute('aria-label','Show '+label+' source page '+meta.page);pb.addEventListener('click',()=>openViewer(meta.page));c2.appendChild(pb);}
 tr.append(c1,c2);t.appendChild(tr);
@@ -186,9 +188,15 @@ const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.n
 const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',res.period&&res.period.year?'period: '+res.period.year+(res.period.months&&res.period.months!==12?' ('+res.period.months+' months, annualized)':''):'',res.stored_as?'PDF saved on server, click a source line or page link to view it':'PDF not saved',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
 if(res.summary){const p=document.createElement('p');p.textContent=res.summary;resultDiv.appendChild(p);}
 if(!res.fields||!Object.keys(res.fields).length){const w=document.createElement('p');w.className='meta';w.textContent='No figures found in this PDF (scanned/image PDF needs OCR or non-standard labels). Check the extracted text below.';resultDiv.appendChild(w);}
-const h3=document.createElement('h3');h3.textContent='Extracted financials (editable)';resultDiv.appendChild(h3);
+const h3=document.createElement('h3');h3.textContent='Extracted financials';resultDiv.appendChild(h3);
 resultDiv.appendChild(fieldsTable(res));
-const hint=document.createElement('p');hint.className='meta';hint.textContent='Edit any value and ratios recalculate. Badge shows extraction confidence; page link opens the source PDF page.';resultDiv.appendChild(hint);
+const ctrls=document.createElement('p');
+const bEdit=document.createElement('button');bEdit.type='button';bEdit.className='btn';bEdit.textContent=editMode?'Done editing':'Edit values';bEdit.setAttribute('aria-pressed',String(editMode));bEdit.setAttribute('aria-label','Toggle editing of extracted values');
+bEdit.addEventListener('click',()=>{if(editMode){currentResult.editedFields={...(currentResult.editedFields||{}),...collectFields()};}editMode=!editMode;renderResult(currentResult);});
+const bReset=document.createElement('button');bReset.type='button';bReset.className='btn';bReset.textContent='Reset to extracted values';bReset.setAttribute('aria-label','Discard edits and restore extracted values');
+bReset.addEventListener('click',async()=>{currentResult.editedFields=null;renderResult(currentResult);await recalc();showStatus('Values reset to extracted figures.','success');});
+ctrls.append(bEdit,document.createTextNode(' '),bReset);resultDiv.appendChild(ctrls);
+const hint=document.createElement('p');hint.className='meta';hint.textContent='Values shown as extracted (M = million, B = billion, T = trillion). Use Edit values to correct a figure — ratios recalculate when a value changes; Reset restores the extracted numbers. Badge shows extraction confidence; page link opens the source PDF page.';resultDiv.appendChild(hint);
 const ev=res.evidence||{};const evTable=document.createElement('table');let evCount=0;
 FIELD_ROWS.concat(COMP_ROWS).forEach(([label,k])=>{
 if(!ev[k])return;evCount++;
@@ -222,7 +230,7 @@ try{
 const r=await fetch('/api/upload',{method:'POST',body:fd,signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(180000):undefined});
 const j=await r.json().catch(()=>({}));
 if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
-prevResult=currentResult;currentResult=j;renderResult(j);showStatus('Upload complete. Edit any value to recalculate ratios.','success');
+prevResult=currentResult;currentResult=j;editMode=false;renderResult(j);showStatus('Upload complete.','success');
 }catch(err){clearResult();showStatus('Upload failed: '+(err.name==='TimeoutError'?'timed out, try a smaller PDF':err.message),'error');}
 uploading=false;fileInput.disabled=false;dropZone.classList.remove('locked');
 uploadBtn.disabled=!fileInput.files.length;uploadBtn.textContent='Upload PDF';

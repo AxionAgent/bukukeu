@@ -5,6 +5,12 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.11.1] - 2026-12-13
+
+### Fixed (frontend)
+- Extracted values display formatted again (M/B/T suffixes, `n/a` for absent; EPS raw). Numeric inputs appear only behind an explicit **Edit values** toggle, so a stray tap/keystroke can no longer change a figure.
+- **Reset to extracted values** button discards edits and recalcs from the original extraction. Edits made in edit mode persist (formatted) after **Done editing** until reset or a new upload.
+
 ## [0.11.0] - 2026-12-13
 
 ### Added

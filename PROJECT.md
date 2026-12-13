@@ -42,6 +42,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **0.11.0 (Stage E)** — audit Stage 4 product features: source viewer (per-field `page`+`score` meta, `GET /api/files/<stored_as>`, evidence click → PDF page), editable fields + `POST /api/recalc` server-side ratio recompute, cash-flow fields + `current_ratio`/`revenue_growth`/`net_income_growth`, CSV/JSON export + previous-vs-current comparison, ENG OCR fallback (`pdftoppm`+`tesseract`, 50pp/200dpi) for scanned PDFs, confidence badges. Deferred: subprocess parse isolation, LLM summary-number verification, module split, bind/auth (A2).
 
+**0.11.1** — field display fix: formatted M/B/T values by default; raw-number editing gated behind an "Edit values" toggle with a Reset-to-extracted button (0.11.0 inputs were always editable and unformatted).
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
