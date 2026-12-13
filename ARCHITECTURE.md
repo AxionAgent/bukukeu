@@ -1,7 +1,7 @@
 # Architecture — LapKeu
 
-Single-page frontend (`index.html`) + stdlib Python backend (`server.py`,
-stdlib + `pypdf`), served on port 3000. No framework, no build step, no
+Single-page frontend (`index.html`) + Flask backend (`app/` package, entrypoint
+`server.py`; `Flask` + `pypdf`), served on port 3000. No build step, no
 database. See [README.md](README.md) for usage and [PROJECT.md](PROJECT.md)
 for roadmap/limits.
 
@@ -9,11 +9,11 @@ for roadmap/limits.
 
 ```mermaid
 flowchart LR
-  U[Browser: index.html<br/>drag-drop / browse] -->|POST /api/upload multipart pdf| S[server.py Handler]
+  U[Browser: index.html<br/>drag-drop / browse] -->|POST /api/upload multipart pdf| S[Flask app.routes]
   S --> V{Validate<br/>%PDF- magic, ≤25MB}
   V -->|invalid| E[400 / 413 JSON error]
-  V --> X[extract_pdf_text<br/>pypdf, fallback pdftotext]
-  X -->|text < 50 chars| E2[422 scanned PDF, needs OCR]
+  V --> X[extraction._extract_paged<br/>pypdf, layout mode, OCR fallback]
+  X -->|text < 50 chars after OCR| E2[422 no extractable text]
   X --> P[parse_financials<br/>labels, numbers, scale, currency]
   P --> M[compute_metrics<br/>margins, ROA/ROE, DER, turnover]
   M --> T[template_summary]
@@ -24,7 +24,7 @@ flowchart LR
   R --> F[Frontend renders via DOM<br/>textContent only]
 ```
 
-## Components (`server.py`)
+## Components (`app/` package)
 
 | Piece | Role |
 |---|---|
@@ -35,6 +35,8 @@ flowchart LR
 | `FIELDS` / `SKIP_IF` | ID+EN label regexes (revenue … EPS); lines containing `lain-lain`/`other` skipped. |
 | `compute_metrics(f)` | Net/gross/operating margin, ROA, ROE, debt/equity, asset turnover (4dp, `None` on missing/0 denominator). |
 | `template_summary` / `llm_summary` | Deterministic summary always available; LLM (OpenAI-compatible, 30s timeout) only rephrases extracted JSON, falls back to template with `llm_error`. |
+| `storage.validate_upload` / `archive_upload` | Active-content object-tree scan (fail-closed), optional ClamAV; validated PDFs archived under `uploads/` with JSON sidecar. |
+| `routes` (Flask blueprint) | HTTP endpoints (index, health, upload, archived-file viewer/delete); `config.MAX_CONTENT_LENGTH` bounds request size. `server.py` is only the entrypoint + re-export shim. |
 
 ## Currency detection (`detect_currency`)
 
@@ -60,9 +62,14 @@ currencies (`S$`, `A$`, `HK$`) are matched before USD with lookbehinds so
 
 `GET /` → `index.html`; `GET /api/health` → `{ok, version, llm}`;
 `POST /api/upload` (multipart `pdf`) → `{filename, pages, chars, company,
-years, scale, currency, field_currency, fields, evidence, metrics, summary,
-summary_source, excerpt}` (+ `llm_error` when the LLM failed). Errors:
-`400` non-PDF/missing field, `413` >25MB, `422` no extractable text.
+years, scale, currency, field_currency, fields, evidence, period,
+field_meta, components, comparatives, metrics, summary, summary_source,
+stored_as, sha256, duplicate, content_fingerprint, scan, excerpt}`
+(`archive_error`/`llm_error` when applicable). `GET /api/files/<stored_as>`
+serves an archived PDF (report viewer); `DELETE /api/files/<stored_as>`
+removes PDF + sidecar JSON. Errors: `400` non-PDF/missing field/invalid
+Content-Length, `413` >25MB, `422` validation/scan failure, no extractable
+text, or >500 pages, `502` ClamAV error.
 
 ## Security notes
 
@@ -74,7 +81,7 @@ summary_source, excerpt}` (+ `llm_error` when the LLM failed). Errors:
 
 ## Known limits
 
-- Scanned/image PDFs → 422 (no OCR pipeline yet).
+- Scanned/image PDFs: OCR fallback (`pdftoppm` + `tesseract`, ENG only, ≤50pp@200dpi) when tools installed; otherwise 422.
 - Comparative tables: period column picked when header years detected
   (prior column captured as `comparatives` for average balances); otherwise
   first amount column. Full per-year field sets not extracted.

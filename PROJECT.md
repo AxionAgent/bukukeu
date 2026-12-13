@@ -52,6 +52,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **0.13.1** — CF extraction fix for Bumi-style bilingual statements (`Kas Neto …` / `Net Cash Flows …`, label split across lines via joined-pair fallback); regression unit added. Golden set unchanged 6/6.
 
+**1.0.0-alpha.1** — Flask restructure (Pre-Alpha): `app/` package (config/parser/metrics/summary/extraction/storage/routes + `create_app` factory), `server.py` entrypoint shim; `http.server` Handler/`parse_multipart` removed, JSON 404/413 handlers preserve API shapes. Parser logic moved verbatim; golden set 6/6, `test_server.py` ALL CHECKS PASS. Known simplification: slow-client timeout dropped with stdlib server.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.

@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.13.1", server.VERSION
-assert "V0.13.1" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.1", server.VERSION
+assert "V1.0.0-alpha.1" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -330,29 +330,29 @@ _js_verdict = server.validate_upload(make_js_pdf(SAMPLE.splitlines()))
 assert not _js_verdict["ok"] and "/JavaScript" in _js_verdict["active_content"], _js_verdict
 _bad_verdict = server.validate_upload(b"%PDF-1.4 garbage not a pdf at all")
 assert not _bad_verdict["ok"] and _bad_verdict["code"] == 422, _bad_verdict
-_orig_clamscan = server._clamscan
-server._clamscan = lambda d: {"engine": "clamav", "status": "error"}
+import app.storage as _storage
+_orig_clamscan = _storage._clamscan
+_storage._clamscan = lambda d: {"engine": "clamav", "status": "error"}
 try:
     _clam_verdict = server.validate_upload(_sample_pdf)
 finally:
-    server._clamscan = _orig_clamscan
+    _storage._clamscan = _orig_clamscan
 assert not _clam_verdict["ok"] and _clam_verdict["code"] == 502, _clam_verdict
 if os.path.exists("corpus/bca-2025.pdf"):
     assert server.validate_upload(open("corpus/bca-2025.pdf", "rb").read())["ok"]
-_mp_body = (b"--B\r\nContent-Disposition: form-data; name=\"save_consent\"\r\n\r\non\r\n--B\r\nContent-Disposition: form-data; name=\"llm_summary\"\r\n\r\noff\r\n--B\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"x.pdf\"\r\nContent-Type: application/pdf\r\n\r\n") + _sample_pdf + b"\r\n--B--\r\n"
-_mp_name, _mp_data = server.parse_multipart("multipart/form-data; boundary=B", _mp_body)
-assert _mp_data == _sample_pdf and _mp_name == "x.pdf", _mp_name
 print("Upload archive OK:", _arch1["stored_as"], _js_verdict["error"][:60])
 
 
 # --- end-to-end HTTP on ephemeral port ---
-srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+from werkzeug.serving import make_server
+srv = make_server("127.0.0.1", 0, server.app, threaded=True)
 port = srv.server_address[1]
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 try:
     boundary = uuid.uuid4().hex
     pdf = make_pdf(SAMPLE.splitlines())
     body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"save_consent\"\r\n\r\non\r\n"
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"sample.pdf\"\r\n"
         "Content-Type: application/pdf\r\n\r\n"
     ).encode() + pdf + f"\r\n--{boundary}--\r\n".encode()

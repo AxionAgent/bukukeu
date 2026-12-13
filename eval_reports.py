@@ -32,7 +32,9 @@ import os
 import shutil
 import sys
 
-import server
+from app.extraction import extract_pdf_text
+from app.metrics import compute_metrics
+from app.parser import parse_financials
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CORPUS = os.path.join(HERE, "corpus")
@@ -74,7 +76,7 @@ def evaluate(parsed, exp):
         elif not _close(a, l + e, tol):
             fails.append(f"balance: assets {a:g} != liab+equity {l + e:g}")
     if exp.get("metrics"):
-        m = server.compute_metrics(fields, parsed.get("comparatives"), parsed["period"].get("months"))
+        m = compute_metrics(fields, parsed.get("comparatives"), parsed["period"].get("months"))
         for key, want in exp["metrics"].items():
             got = m.get(key)
             if got is None or abs(got - want) > METRICS_TOL:
@@ -89,8 +91,8 @@ def run_one(name):
     with open(os.path.join(CORPUS, name + ".expected.json")) as fh:
         exp = json.load(fh)
     with open(pdf, "rb") as fh:
-        text, _ = server.extract_pdf_text(fh.read())
-    parsed = server.parse_financials(text)
+        text, _ = extract_pdf_text(fh.read())
+    parsed = parse_financials(text)
     fails = evaluate(parsed, exp)
     return ("FAIL" if fails else "PASS"), fails, parsed
 
@@ -106,8 +108,8 @@ def init(name, pdf_src):
     if not same:
         shutil.copyfile(pdf_src, dst)
     with open(dst, "rb") as fh:
-        text, _ = server.extract_pdf_text(fh.read())
-    parsed = server.parse_financials(text)
+        text, _ = extract_pdf_text(fh.read())
+    parsed = parse_financials(text)
     exp = {
         "fields": parsed["fields"],
         "currency": parsed["currency"]["code"],

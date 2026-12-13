@@ -5,6 +5,17 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.1] - 2026-12-13
+
+### Changed
+- Web layer migrated from stdlib `http.server` to Flask: code split into `app/` package (`config`, `parser`, `metrics`, `summary`, `extraction`, `storage`, `routes` blueprint, `create_app` factory); `server.py` is now the entrypoint (`python3 server.py`, `PORT` env) plus symbol re-exports. Request size bounded by `MAX_CONTENT_LENGTH` with JSON 413 handler.
+- Documented simplification (ponytail): the old stdlib slow-client request timeout is dropped (no equivalent in the Flask dev server); upgrade path is a production WSGI server timeout — local Termux dev use only.
+
+### Removed
+- Hand-rolled `parse_multipart` and `Handler` class (Flask `request.files` / blueprint routes handle multipart and dispatch; unknown routes/methods still return JSON 404).
+
+No behavior change: API JSON shapes/status codes, parser/extraction/storage logic moved verbatim. Parse quality unchanged — golden set 6/6, `test_server.py` ALL CHECKS PASS including HTTP end-to-end on the Flask app.
+
 ## [0.13.1] - 2026-12-13
 
 ### Fixed
