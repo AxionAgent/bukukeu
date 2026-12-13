@@ -8,6 +8,15 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-13
+
+### Fixed
+
+- Equity extraction prefers total equity including non-controlling
+  interest (`TOTAL EKUITAS`) over the attributable-to-parent subtotal
+  (`...dapat diatribusikan`); attributable value is fallback only.
+  TOSK: Rp159,567,376,010 — assets = liabilities + equity now balances.
+
 ## [0.1.1] - 2026-12-13
 
 ### Added
@@ -61,7 +70,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.1.1...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.1.2...HEAD
+[0.1.2]: https://example.invalid/lapkeu/compare/v0.1.1...v0.1.2
 [0.1.1]: https://example.invalid/lapkeu/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/lapkeu/compare/v0.0.1...v0.1.0
 [0.0.1]: https://example.invalid/lapkeu/releases/tag/v0.0.1

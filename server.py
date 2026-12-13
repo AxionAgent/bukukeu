@@ -35,7 +35,7 @@ FIELDS = {
     "net_income": r"(laba\s+bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
     "total_assets": r"(total\s+aset(?!\s+(?:lancar|tidak\s+lancar))|jumlah\s+aset(?!\s+(?:lancar|tidak\s+lancar))|total\s+assets(?!\s+(?:current|non[-\s]?current)))",
     "total_liabilities": r"(total\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|jumlah\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|total\s+liabilities(?!\s+(?:current|non[-\s]?current|and\s+equity)))",
-    "equity": r"(total\s+ekuitas|jumlah\s+ekuitas|ekuitas\s+yang\s+dapat\s+diatribusikan|total\s+equity|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
+    "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
     "cash": r"(kas\s+dan\s+setara\s+kas|kas\s+dan\s+bank|cash\s+and\s+cash\s+equivalents|cash\s+on\s+hand\s+and\s+cash\s+in\s+banks?)",
     "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|basic\s+eps|diluted\s+eps|\beps\b)",
 }
@@ -184,6 +184,7 @@ def parse_financials(text):
     lines = text.splitlines()
     for field, pattern in FIELDS.items():
         rx = re.compile(pattern, re.I)
+        pending = None  # equity fallback: attributable-to-parent value if no total-equity line exists
         for idx, line in enumerate(lines):
             if not rx.search(line):
                 continue
@@ -195,6 +196,10 @@ def parse_financials(text):
                 value = first_value_in_line(lines[idx + 1])
             if value is None:
                 continue
+            if field == "equity" and ("diatribusikan" in low or "attributable" in low):
+                if pending is None:
+                    pending = (value, line)
+                continue
             is_eps = field == "eps"
             fields[field] = value if is_eps else value * mult
             evidence[field] = line.strip()[:200]
@@ -202,6 +207,12 @@ def parse_financials(text):
             if line_currency:
                 field_currency[field] = line_currency
             break
+        if pending is not None and field not in fields:
+            fields[field] = pending[0] if field == "eps" else pending[0] * mult
+            evidence[field] = pending[1].strip()[:200]
+            line_currency = currency_in_line(pending[1])
+            if line_currency:
+                field_currency[field] = line_currency
     years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
     company = None
     m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])

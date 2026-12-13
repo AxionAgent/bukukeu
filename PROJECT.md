@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.1.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.1.2** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -23,6 +23,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - [x] **0.1.1** — Real TOSK report (`LK TOSK 30 Jun 2025.pdf`, gitignored
   local fixture) used as regression test; fixed subtotal-label matching
   (assets/liabilities), `Kas dan bank` cash label, prose-EBITDA guard.
+- [x] **0.1.2** — Equity prefers total incl. non-controlling interest over
+  attributable-to-parent subtotal (attributable kept as fallback).
 
 ## Roadmap (backlog, unordered)
 

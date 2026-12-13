@@ -60,8 +60,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.1.1", server.VERSION
-assert "V0.1.1" in open("index.html").read()
+assert server.VERSION == "0.1.2", server.VERSION
+assert "V0.1.2" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -69,6 +69,12 @@ assert ps["fields"]["total_assets"] == 250, ps
 assert ps["fields"]["total_liabilities"] == 90, ps
 assert ps["fields"]["cash"] == 777, ps
 assert "ebitda" not in ps["fields"], ps
+
+# equity: TOTAL EKUITAS (incl. NCI) preferred over attributable-to-parent; attributable-only falls back
+pe = server.parse_financials("Total ekuitas yang dapat diatribusikan kepada pemilik entitas induk 155\nKepentingan nonpengendali 4\nTOTAL EKUITAS 159\n")
+assert pe["fields"]["equity"] == 159, pe
+pe2 = server.parse_financials("Total ekuitas yang dapat diatribusikan 155\n")
+assert pe2["fields"]["equity"] == 155, pe2
 
 
 def make_pdf(lines):
@@ -134,6 +140,7 @@ if os.path.exists(REAL_PDF):
     assert pr["fields"]["total_assets"] == 218689022136, pr["fields"]
     assert pr["fields"]["total_liabilities"] == 59121646126, pr["fields"]
     assert pr["fields"]["cash"] == 69238839440, pr["fields"]
+    assert pr["fields"]["equity"] == 159567376010, pr["fields"]
     assert "ebitda" not in pr["fields"], pr["fields"]
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])
 
