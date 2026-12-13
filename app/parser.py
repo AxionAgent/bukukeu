@@ -64,7 +64,13 @@ def parse_number(token):
             token = "".join(parts)  # 1.234 ID-thousands (ponytail: EN 1.234 decimal misreads; EPS only). All-zero head (0.125) stays decimal.
         else:
             token = parts[0] + "." + parts[1]  # decimal
-    value = float(token)
+    if token.count(".") > 1:  # mixed separators left repeated points (39,873.063.858)
+        head, tail = token.rsplit(".", 1)
+        token = head.replace(".", "") + "." + tail
+    try:
+        value = float(token)
+    except ValueError:
+        return None
     return -value if negative else value
 
 

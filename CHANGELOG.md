@@ -5,6 +5,10 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.3] - 2026-12-13
+
+### Fixed
+- Upload HTTP 500 on reports containing mixed-separator amounts (e.g. `39,873.063.858`): `parse_number`'s both-separators branch left repeated decimal points and `float()` raised `ValueError`. Repeated points now collapse to the last decimal separator, and unparseable tokens return `None` instead of crashing the request. Regression asserts added; golden set unchanged 6/6.
 ## [1.0.0-alpha.2] - 2026-12-13
 
 ### Fixed

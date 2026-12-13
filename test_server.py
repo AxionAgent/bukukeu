@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.2", server.VERSION
-assert "V1.0.0-alpha.2" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.3", server.VERSION
+assert "V1.0.0-alpha.3" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -473,6 +473,8 @@ _pni = server.parse_financials(_NI_BUMI)
 assert _pni["fields"]["net_income"] == 148476889, _pni["fields"]
 assert _pni["comparatives"]["net_income"] == 29407132, _pni["comparatives"]
 assert server.compute_metrics(_pni["fields"], _pni["comparatives"])["net_income_growth"] == 4.049, _pni["comparatives"]
+assert server.parse_number("39,873.063.858") == 39873063.858  # mixed separators must not crash (HTTP 500)
+assert server.parse_number("39.873.063,858") == 39873063.858
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]

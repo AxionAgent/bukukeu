@@ -56,6 +56,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **1.0.0-alpha.2** — bugfix: prior-column value captured for descending year headers (current year first column); fixes `n/a` Net Income Growth on Bumi-style reports. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
 
+**1.0.0-alpha.3** — bugfix: `parse_number` no longer crashes (HTTP 500) on mixed-separator amounts like `39,873.063.858`; repeated decimal points collapse, unparseable tokens return `None`. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
