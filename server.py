@@ -33,10 +33,10 @@ FIELDS = {
     "operating_income": r"(laba\s+usaha|laba\s+operasi|operating\s+(income|profit))",
     "ebitda": r"\bebitda\b",
     "net_income": r"(laba\s+bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
-    "total_assets": r"(total\s+aset|jumlah\s+aset|total\s+assets)",
-    "total_liabilities": r"(total\s+liabilitas|jumlah\s+liabilitas|total\s+liabilities)",
+    "total_assets": r"(total\s+aset(?!\s+(?:lancar|tidak\s+lancar))|jumlah\s+aset(?!\s+(?:lancar|tidak\s+lancar))|total\s+assets(?!\s+(?:current|non[-\s]?current)))",
+    "total_liabilities": r"(total\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|jumlah\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|total\s+liabilities(?!\s+(?:current|non[-\s]?current|and\s+equity)))",
     "equity": r"(total\s+ekuitas|jumlah\s+ekuitas|ekuitas\s+yang\s+dapat\s+diatribusikan|total\s+equity|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
-    "cash": r"(kas\s+dan\s+setara\s+kas|cash\s+and\s+cash\s+equivalents)",
+    "cash": r"(kas\s+dan\s+setara\s+kas|kas\s+dan\s+bank|cash\s+and\s+cash\s+equivalents|cash\s+on\s+hand\s+and\s+cash\s+in\s+banks?)",
     "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|basic\s+eps|diluted\s+eps|\beps\b)",
 }
 # reject "other income" style lines for main fields
@@ -44,6 +44,7 @@ SKIP_IF = {
     "revenue": ("lain-lain", "other"),
     "net_income": ("lain-lain", "other"),
     "gross_profit": ("lain-lain", "other"),
+    "cash": ("kenaikan", "awal tahun", "akhir tahun", "increase in", "beginning of", "at end of"),
 }
 SCALE_PATTERNS = [
     (r"(dalam\s+triliunan|in\s+trillions)", 1e12, "trillions"),
@@ -190,7 +191,7 @@ def parse_financials(text):
             if any(s in low for s in SKIP_IF.get(field, ())):
                 continue
             value = first_value_in_line(line)
-            if value is None and idx + 1 < len(lines):
+            if value is None and idx + 1 < len(lines) and field != "ebitda":  # prose EBITDA mentions carry no same-line value
                 value = first_value_in_line(lines[idx + 1])
             if value is None:
                 continue

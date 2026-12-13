@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.1.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -20,6 +20,9 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - [x] **0.1.0** — Currency detection (IDR/USD/EUR/… with evidence and
   confidence, never guessed); `VERSION` + SemVer policy; git repo + tags;
   project docs (README/AGENTS/ARCHITECTURE/PROJECT/CHANGELOG).
+- [x] **0.1.1** — Real TOSK report (`LK TOSK 30 Jun 2025.pdf`, gitignored
+  local fixture) used as regression test; fixed subtotal-label matching
+  (assets/liabilities), `Kas dan bank` cash label, prose-EBITDA guard.
 
 ## Roadmap (backlog, unordered)
 

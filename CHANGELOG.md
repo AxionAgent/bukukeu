@@ -8,6 +8,24 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-13
+
+### Added
+
+- Real-report regression fixture: user's `LK TOSK 30 Jun 2025.pdf` copied
+  locally (explicitly gitignored, never committed); `test_server.py` runs an
+  optional real-PDF check when the file is present.
+
+### Fixed
+
+- Total assets/liabilities labels no longer match component subtotals
+  (`Total Aset Lancar/Tidak Lancar`, `liabilitas jangka pendek/panjang`,
+  `TOTAL LIABILITAS DAN EKUITAS`) — found via the TOSK report.
+- Cash label `Kas dan bank` / `Cash on hand and cash in banks` recognized,
+  skipping increase/beginning/end-of-period cash-flow lines.
+- Prose EBITDA mentions (no same-line value) no longer borrow the next
+  line's number.
+
 ## [0.1.0] - 2026-12-13
 
 ### Added
@@ -43,6 +61,7 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.1.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.1.1...HEAD
+[0.1.1]: https://example.invalid/lapkeu/compare/v0.1.0...v0.1.1
 [0.1.0]: https://example.invalid/lapkeu/compare/v0.0.1...v0.1.0
 [0.0.1]: https://example.invalid/lapkeu/releases/tag/v0.0.1
