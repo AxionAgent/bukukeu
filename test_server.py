@@ -61,8 +61,23 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.6.0", server.VERSION
-assert "V0.6.0" in open("index.html").read()
+
+# bank-format fallback: monthly publication has no sales/COGS labels
+BANK = ("PT Bank Contoh Tbk\nLaporan Keuangan Publikasi Bulanan (disajikan dalam jutaan Rupiah)\n"
+        "A. Pendapatan dan Beban Bunga 1. Pendapatan Bunga 62.866.856 2. Beban Bunga 9.042.446 "
+        "Pendapatan (Beban) Bunga Bersih 53.824.410 LABA (RUGI) OPERASIONAL 49.368.245\n")
+pbk = server.parse_financials(BANK)
+assert pbk["fields"]["revenue"] == 62866856000000.0, pbk["fields"]
+assert pbk["fields"]["gross_profit"] == 53824410000000.0, pbk["fields"]
+assert pbk["field_meta"]["revenue"]["level"] == "bank_format", pbk["field_meta"]
+assert pbk["field_meta"]["gross_profit"]["level"] == "bank_format", pbk["field_meta"]
+_bm = server.compute_metrics(pbk["fields"])
+assert _bm["gross_margin"] == 0.8562, _bm
+# non-bank doc: main-loop revenue wins, bank patterns ignored
+pbn = server.parse_financials("PT Contoh\n(disajikan dalam jutaan Rupiah)\nPendapatan usaha 1.000\nPendapatan Bunga 5\n")
+assert pbn["fields"]["revenue"] == 1.0e9, pbn["fields"]
+assert server.VERSION == "0.7.0", server.VERSION
+assert "V0.7.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")

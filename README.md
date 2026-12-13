@@ -4,7 +4,7 @@ Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
 optional LLM summary.
 
-Current version: **V0.6.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
+Current version: **V0.7.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
 follows [Semantic Versioning](https://semver.org/): see
 [Versioning](#versioning).
 
@@ -30,7 +30,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V0.6.0", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V0.7.0", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -65,6 +65,7 @@ Duplicates (same sha256) are not stored twice. Response adds `stored_as`,
 `sha256`, `duplicate`, `scan`, `content_fingerprint` (sha256 of
 company+period+currency+parsed fields; groups visually-different copies of
 same statement for dataset dedupe). Rejected files are never stored.
+Bank P&L reports without sales/COGS lines map interest income to revenue and net interest income to gross profit (fallback only).
 
 ### Optional LLM summary
 

@@ -498,6 +498,37 @@ def parse_financials(text):
                     break
             if "eps" in fields:
                 break
+
+    # bank-format fallback: interest income is the top line, net interest income
+    # the gross-profit analog (bank P&L / monthly publications have no sales/COGS lines).
+    # ponytail: first label+amount match wins (P&L precedes notes); fills only missing fields.
+    _BANK_PATTERNS = {
+        "revenue": (r"jumlah\s+pendapatan\s+bunga(?:\s+dan\s+syariah)?",
+                    r"pendapatan\s+bunga(?!\s+dan)",
+                    r"pendapatan\s+bunga\s+dan\s+syariah(?!\s*-\s*bersih)"),
+        "gross_profit": (r"pendapatan\s*\(beban\)\s*bunga\s*bersih",
+                         r"pendapatan\s+bunga(?:\s+dan\s+syariah)?\s*-\s*bersih"),
+    }
+    for _field, _pats in _BANK_PATTERNS.items():
+        if _field in fields:
+            continue
+        for _pat in _pats:
+            _hit = None
+            for _m in re.finditer(_pat, text, re.I):
+                _am = re.search(r"\(?-?[\d][\d.,]*\)?", text[_m.end():_m.end() + 40])
+                if not _am:
+                    continue
+                _val = parse_number(_am.group())
+                if _val is None or re.fullmatch(r"20\d\d", _am.group().strip("()")):
+                    continue
+                _hit = (_val, _m)
+                break
+            if _hit:
+                _val, _m = _hit
+                fields[_field] = _val * mult
+                evidence[_field] = re.sub(r"\s+", " ", text[max(0, _m.start() - 10):_m.end() + 30]).strip()[:200]
+                field_meta[_field] = {"level": "bank_format", "table": None, "column_year": period["year"]}
+                break
     # hierarchy derivation: parent = sum of children when grand total line is absent
     for parent, a, b in (("total_assets", "current_assets", "noncurrent_assets"),
                          ("total_liabilities", "current_liabilities", "noncurrent_liabilities")):

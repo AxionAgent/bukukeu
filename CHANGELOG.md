@@ -7,6 +7,12 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.7.0] - 2026-12-13
+
+### Added
+
+- Bank-format fallback in parser: when revenue/gross_profit lines absent (bank P&L / monthly publication), map `Pendapatan Bunga` (gross interest income) → revenue and `Pendapatan (Beban) Bunga Bersih` / `PENDAPATAN BUNGA - BERSIH` (net interest income) → gross_profit. Fills net/gross/operating margins + asset turnover via existing metrics. EPS stays absent when report has no per-share line (monthly publications).
+
 ## [0.6.0] - 2026-12-13
 
 ### Added
@@ -150,7 +156,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.6.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.7.0...HEAD
+[0.7.0]: https://example.invalid/lapkeu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://example.invalid/lapkeu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://example.invalid/lapkeu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://example.invalid/lapkeu/compare/v0.3.1...v0.4.0
