@@ -41,6 +41,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
 - [x] **0.7.0** — Bank-format fallback: `Pendapatan Bunga` → revenue, `Pendapatan (Beban) Bunga Bersih` → gross_profit when sales/COGS labels absent (monthly publications); EPS stays absent (no per-share line).
 - [x] **0.7.1** — Audit Stage A: Content-Length rejection + handler timeout; scale ±`-an` + header-priority; net-loss labels; heading-anchored `bulanan`; frontend upload lock / stale-clear / evidence / privacy notice. (Localhost bind deferred by decision.)
+- [x] **0.8.0** — Audit Stage B: storage consent opt-in (`save_consent` / `LAPKEU_ARCHIVE=1`), LLM opt-out checkbox + untrusted-excerpt prompt delimiters, fail-closed structure scan (depth 100; BCA corpus depth 43), ClamAV-error 502, generic error messages, 500-page cap. Embedded files flagged not rejected. Deferred Stage C: retention/delete, parse isolation, summary-number verification, localhost bind.
 
 ## Roadmap (backlog, unordered)
 
