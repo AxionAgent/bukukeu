@@ -38,6 +38,7 @@ assert f["revenue"] == 1.234567e12, f
 assert f["net_income"] == 1.23456e11, f
 assert f["eps"] == 123.45, f                                    # EPS not scaled
 assert m["net_margin"] == 0.1, m
+assert m["period_months"] == 12 and m["annualization_factor"] == 1.0, m  # annual default: no annualization, avg falls back to period-end
 assert m["debt_to_equity"] == 1.3457, m
 assert "PT Sample" in (p["company"] or ""), p
 assert 2024 in p["years"]
@@ -60,8 +61,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.2.1", server.VERSION
-assert "V0.2.1" in open("index.html").read()
+assert server.VERSION == "0.3.0", server.VERSION
+assert "V0.3.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -112,6 +113,29 @@ nk = server.parse_financials(
 assert nk["fields"]["equity"] == 159, f"nci derivation: {nk['fields']}"
 assert nk["components"]["nci"] == 4, f"nci component: {nk['components']}"
 
+# period-consistent ratios: 6-month interim -> 2x annualization, averages from prior column
+pi = server.parse_financials(
+    "Laporan Keuangan Interim 30 JUNI 2025\n"
+    "UNTUK PERIODE ENAM BULAN YANG BERAKHIR PADA 30 JUNI 2025\n"
+    "LAPORAN POSISI KEUANGAN\n"
+    "30 Juni 2025 31 Desember 2024\n"
+    "TOTAL ASET 2000000000 1000000000\n"
+    "TOTAL LIABILITAS 1400000000 700000000\n"
+    "TOTAL EKUITAS 600000000 300000000\n"
+    "LAPORAN LABA RUGI\n"
+    "Penjualan bersih 1200000000\n"
+    "Laba bersih 60000000\n"
+)
+pm = server.compute_metrics(pi["fields"], pi["comparatives"], pi["period"]["months"])
+assert pi["period"]["months"] == 6, pi["period"]
+assert pi["comparatives"] == {"total_assets": 1000000000, "total_liabilities": 700000000, "equity": 300000000}, pi["comparatives"]
+assert pm["avg_total_assets"] == 1.5e9 and pm["avg_equity"] == 4.5e8, pm
+assert pm["roa_period"] == 0.04 and pm["roa"] == 0.08, pm
+assert pm["roe_period"] == round(60000000 / 4.5e8, 4) and pm["roe"] == round(2 * 60000000 / 4.5e8, 4), pm
+assert pm["asset_turnover_period"] == 0.8 and pm["asset_turnover"] == 1.6, pm
+assert pm["debt_to_equity"] == round(1400000000 / 600000000, 4), pm
+assert pm["period_months"] == 6 and pm["annualization_factor"] == 2.0, pm
+
 
 def make_pdf(lines):
     """Minimal uncompressed PDF with visible text lines."""
@@ -160,7 +184,8 @@ try:
     assert result["summary_source"] == "nlp-template", result
     assert result["pages"] == 1, result
     assert result["currency"]["code"] == "IDR", result
-    assert "period" in result and "field_meta" in result and "components" in result, list(result.keys())
+    assert "period" in result and "field_meta" in result and "components" in result and "comparatives" in result, list(result.keys())
+    assert result["metrics"]["period_months"] == 12, result["metrics"]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
 finally:
     srv.shutdown()
@@ -182,6 +207,18 @@ if os.path.exists(REAL_PDF):
     assert pr["field_meta"]["total_assets"]["level"] == "grand_total", pr["field_meta"]
     assert pr["field_meta"]["equity"]["level"] == "grand_total", pr["field_meta"]
     assert abs(pr["fields"]["total_assets"] - pr["fields"]["total_liabilities"] - pr["fields"]["equity"]) < 1.0
+    rm = server.compute_metrics(pr["fields"], pr["comparatives"], pr["period"]["months"])
+    assert pr["period"]["months"] == 6, pr["period"]
+    assert pr["comparatives"]["total_assets"] == 215485064716, pr["comparatives"]
+    assert pr["comparatives"]["equity"] == 153366945906, pr["comparatives"]
+    assert rm["avg_total_assets"] == (218689022136 + 215485064716) / 2, rm
+    assert rm["avg_equity"] == (159567376010 + 153366945906) / 2, rm
+    assert rm["roa"] == round(2 * 3733364569 / rm["avg_total_assets"], 4), rm
+    assert rm["roe"] == round(2 * 3733364569 / rm["avg_equity"], 4), rm
+    assert rm["asset_turnover"] == round(2 * 859866284805 / rm["avg_total_assets"], 4), rm
+    assert rm["roa_period"] == round(3733364569 / rm["avg_total_assets"], 4), rm
+    assert rm["debt_to_equity"] == 0.3705, rm
+    assert rm["period_months"] == 6 and rm["annualization_factor"] == 2.0, rm
     assert "ebitda" not in pr["fields"], pr["fields"]
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])
 

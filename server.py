@@ -287,13 +287,35 @@ def detect_currency(text):
     return _currency_obj(top_code, confidence, "document voting", evidence)
 
 
+_PERIOD_PHRASES = (("enam bulan", 6), ("six-month", 6), ("six month", 6), ("6 bulan", 6),
+                   ("tiga bulan", 3), ("three-month", 3), ("three month", 3), ("3 bulan", 3),
+                   ("sembilan bulan", 9), ("nine-month", 9), ("9 bulan", 9),
+                   ("dua belas bulan", 12), ("twelve-month", 12), ("12 bulan", 12),
+                   ("satu tahun", 12), ("tahun yang berakhir", 12),
+                   ("for the year ended", 12), ("year ended", 12))
+
+
+def detect_period_months(text):
+    head = text[:30000].lower()
+    best = None  # (index, months) — earliest period-length phrase wins
+    for phrase, months in _PERIOD_PHRASES:
+        i = head.find(phrase)
+        if i >= 0 and (best is None or i < best[0]):
+            best = (i, months)
+    m = re.search(r"\b(\d{1,2})\s*-\s*months?\b", head)
+    if m and 1 <= int(m.group(1)) <= 12 and (best is None or m.start() < best[0]):
+        best = (m.start(), int(m.group(1)))
+    return best[1] if best else None
+
 def parse_financials(text):
     mult, scale_name = detect_scale(text)
     currency = detect_currency(text)
     fields, evidence, field_currency, field_meta = {}, {}, {}, {}
+    priors = {}  # prior-column (comparative) values for point-in-time fields
     lines = text.splitlines()
     years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
     period = detect_period(text, years)
+    period["months"] = detect_period_months(text)
     region_of, columns = statement_regions(lines)
     for field, pattern in FIELDS.items():
         rx = re.compile(pattern, re.I)
@@ -308,11 +330,16 @@ def parse_financials(text):
             region = region_of[idx]
             col_years = columns.get(region) if region else None
             amounts = amounts_in_line(line)
-            value, col_year = None, None
+            value, col_year, prior = None, None, None
             if amounts:
                 if col_years and period["year"] in col_years and col_years.index(period["year"]) < len(amounts):
-                    value = amounts[col_years.index(period["year"])]
+                    ci = col_years.index(period["year"])
+                    value = amounts[ci]
                     col_year = period["year"]
+                    others = [j for j in range(len(col_years)) if j != ci and j < len(amounts)]
+                    if others:
+                        prev = period["year"] - 1
+                        prior = amounts[col_years.index(prev)] if prev in col_years and col_years.index(prev) < len(amounts) else amounts[others[0]]
                 else:
                     value = amounts[0]
             else:
@@ -338,10 +365,12 @@ def parse_financials(text):
             if not label:
                 score -= 40  # note-number header / amounts-only line, not a labelled row
             if best is None or score > best[0]:
-                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year})
+                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year}, prior)
         if best is not None:
-            _, value, line, meta = best
+            _, value, line, meta, prior = best
             fields[field] = value if field == "eps" else value * mult
+            if prior is not None and field != "eps":
+                priors[field] = prior * mult
             evidence[field] = line.strip()[:200]
             field_meta[field] = meta
             line_currency = currency_in_line(line)
@@ -354,8 +383,12 @@ def parse_financials(text):
             fields[parent] = fields[a] + fields[b]
             evidence[parent] = f"derived: {a} + {b}"
             field_meta[parent] = {"level": "derived_total", "table": field_meta.get(a, {}).get("table"), "column_year": period["year"]}
+            if a in priors and b in priors:
+                priors[parent] = priors[a] + priors[b]
     if "equity" in fields and "nci" in fields and field_meta.get("equity", {}).get("level") == "subtotal":
         fields["equity"] += fields["nci"]
+        if "equity" in priors and "nci" in priors:
+            priors["equity"] += priors["nci"]
         evidence["equity"] += " + nci (derived total incl. NCI)"
         field_meta["equity"] = {**field_meta["equity"], "level": "derived_total"}
     components = {k: fields.pop(k) for k in ("current_assets", "noncurrent_assets", "current_liabilities", "noncurrent_liabilities", "nci") if k in fields}
@@ -366,22 +399,46 @@ def parse_financials(text):
     return {"fields": fields, "evidence": evidence, "scale": scale_name,
             "currency": currency, "field_currency": field_currency,
             "years": years, "company": company, "period": period,
-            "field_meta": field_meta, "components": components}
+            "field_meta": field_meta, "components": components,
+            "comparatives": {k: priors[k] for k in ("total_assets", "total_liabilities", "equity") if k in priors}}
 
 
 def _ratio(num, den):
     return round(num / den, 4) if num is not None and den else None
 
 
-def compute_metrics(f):
+def compute_metrics(f, comparatives=None, months=None):
+    # period-consistent: flow values (revenue/profit) annualized to 12 months,
+    # stock denominators (assets/equity) averaged with prior-column comparative.
+    comparatives = comparatives or {}
+    months = months or 12
+    factor = 12 / months
+
+    def avg(key):
+        end, prior = f.get(key), comparatives.get(key)
+        return (end + prior) / 2 if end is not None and prior is not None else end
+
+    avg_assets, avg_equity = avg("total_assets"), avg("equity")
+    net, rev = f.get("net_income"), f.get("revenue")
+    ann_net = net * factor if net is not None else None
+    ann_rev = rev * factor if rev is not None else None
     return {
-        "net_margin": _ratio(f.get("net_income"), f.get("revenue")),
-        "gross_margin": _ratio(f.get("gross_profit"), f.get("revenue")),
-        "operating_margin": _ratio(f.get("operating_income"), f.get("revenue")),
-        "roa": _ratio(f.get("net_income"), f.get("total_assets")),
-        "roe": _ratio(f.get("net_income"), f.get("equity")),
+        "net_margin": _ratio(net, rev),
+        "gross_margin": _ratio(f.get("gross_profit"), rev),
+        "operating_margin": _ratio(f.get("operating_income"), rev),
+        "roa": _ratio(ann_net, avg_assets),
+        "roe": _ratio(ann_net, avg_equity),
         "debt_to_equity": _ratio(f.get("total_liabilities"), f.get("equity")),
-        "asset_turnover": _ratio(f.get("revenue"), f.get("total_assets")),
+        "asset_turnover": _ratio(ann_rev, avg_assets),
+        "roa_period": _ratio(net, avg_assets),
+        "roe_period": _ratio(net, avg_equity),
+        "asset_turnover_period": _ratio(rev, avg_assets),
+        "avg_total_assets": avg_assets,
+        "avg_equity": avg_equity,
+        "annualized_net_income": ann_net,
+        "annualized_revenue": ann_rev,
+        "period_months": months,
+        "annualization_factor": round(factor, 4),
     }
 
 
@@ -520,7 +577,7 @@ class Handler(BaseHTTPRequestHandler):
         if len(text.strip()) < 50:
             return self._json(422, {"error": "No extractable text found. Scanned/image PDF needs OCR — not supported yet.", "filename": os.path.basename(filename), "pages": pages})
         parsed = parse_financials(text)
-        metrics = compute_metrics(parsed["fields"])
+        metrics = compute_metrics(parsed["fields"], parsed.get("comparatives"), parsed["period"].get("months"))
         source, summary, llm_error = "nlp-template", template_summary(parsed, metrics), None
         try:
             llm = llm_summary(parsed, metrics, text)
@@ -542,6 +599,7 @@ class Handler(BaseHTTPRequestHandler):
             "period": parsed["period"],
             "field_meta": parsed["field_meta"],
             "components": parsed["components"],
+            "comparatives": parsed["comparatives"],
             "metrics": metrics,
             "summary": summary,
             "summary_source": source,

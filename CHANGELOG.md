@@ -7,6 +7,24 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.3.0] - 2026-12-13
+
+### Added
+
+- Prior-column comparatives (`comparatives` in API output) and reporting
+  period length (`period.months`, e.g. "enam bulan" / "six-month" → 6).
+- Period (non-annualized) ratio keys `roa_period`, `roe_period`,
+  `asset_turnover_period`, plus `avg_total_assets`, `avg_equity`,
+  `annualized_net_income`, `annualized_revenue`, `period_months`, and
+  `annualization_factor` in `metrics`.
+
+### Changed
+
+- Ratios are period-consistent: ROA/ROE/asset turnover annualize flow
+  values (×12/period_months) over average balance-sheet denominators
+  ((period-end + prior comparative) / 2). Margins and debt-to-equity
+  unchanged; annual reports keep factor 1.0.
+
 ## [0.2.1] - 2026-12-13
 
 ### Fixed
@@ -95,7 +113,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.2.1...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.3.0...HEAD
+[0.3.0]: https://example.invalid/lapkeu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://example.invalid/lapkeu/compare/v0.2.0...v0.2.1
 [0.2.0]: https://example.invalid/lapkeu/compare/v0.1.2...v0.2.0
 [0.1.2]: https://example.invalid/lapkeu/compare/v0.1.1...v0.1.2

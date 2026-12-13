@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.2.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.3.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -31,6 +31,9 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   `components` API output.
 - [x] **0.2.1** — Fix: upload API returns `period`/`field_meta`/`components`
   (handler whitelist dropped them in 0.2.0).
+- [x] **0.3.0** — Period-consistent ratios: prior-column comparatives
+  captured (avg assets/equity), interim periods annualized (×12/months);
+  `roa_period`/`roe_period`/`asset_turnover_period` + `comparatives` output.
 
 ## Roadmap (backlog, unordered)
 
