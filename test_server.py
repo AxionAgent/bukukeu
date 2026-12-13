@@ -61,8 +61,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.4.0", server.VERSION
-assert "V0.4.0" in open("index.html").read()
+assert server.VERSION == "0.5.0", server.VERSION
+assert "V0.5.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -216,6 +216,55 @@ def make_pdf(lines):
     out += f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
     return bytes(out)
 
+# --- upload validation + archive (training corpus) ---
+import tempfile
+_updir = tempfile.mkdtemp(prefix="lapkeu-uploads-")
+os.environ["UPLOAD_DIR"] = _updir
+_sample_pdf = make_pdf(SAMPLE.splitlines())
+_verdict = server.validate_upload(_sample_pdf)
+assert _verdict["ok"] and _verdict["scan"] in ("clean", "unavailable"), _verdict
+_text, _pages = server.extract_pdf_text(_sample_pdf)
+_parsed = server.parse_financials(_text)
+_arch1 = server.archive_upload(_sample_pdf, "My Report (final).pdf", _parsed, _pages, _verdict)
+assert _arch1["stored_as"].endswith(".pdf") and not _arch1["duplicate"], _arch1
+assert _arch1["stored_as"].startswith("pt-sample_2024_idr_"), _arch1["stored_as"]
+assert os.path.exists(os.path.join(_updir, _arch1["stored_as"]))
+_meta = json.load(open(os.path.join(_updir, _arch1["stored_as"][:-4] + ".json")))
+assert _meta["sha256"] == _arch1["sha256"] and _meta["original_filename"] == "My Report (final).pdf", _meta
+assert _meta["fields"], _meta
+_arch2 = server.archive_upload(_sample_pdf, "other name.pdf", _parsed, _pages, _verdict)
+assert _arch2["duplicate"] and _arch2["stored_as"] == _arch1["stored_as"], _arch2
+assert len([n for n in os.listdir(_updir) if n.endswith(".pdf")]) == 1, os.listdir(_updir)
+
+
+def make_js_pdf(lines):
+    text = "BT /F1 11 Tf 40 760 Td 14 TL " + " ".join(
+        "(" + ln.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)") + ") Tj T* " for ln in lines
+    ) + " ET"
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(text)).encode() + b" >>\nstream\n" + text.encode() + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs)+1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return bytes(out)
+
+
+_js_verdict = server.validate_upload(make_js_pdf(SAMPLE.splitlines()))
+assert not _js_verdict["ok"] and "/JavaScript" in _js_verdict["active_content"], _js_verdict
+print("Upload archive OK:", _arch1["stored_as"], _js_verdict["error"][:60])
+
 
 # --- end-to-end HTTP on ephemeral port ---
 srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
@@ -240,6 +289,8 @@ try:
     assert result["pages"] == 1, result
     assert result["currency"]["code"] == "IDR", result
     assert "period" in result and "field_meta" in result and "components" in result and "comparatives" in result, list(result.keys())
+    assert result["stored_as"] and result["scan"] in ("clean", "unavailable"), result
+    assert os.path.exists(os.path.join(_updir, result["stored_as"])), result["stored_as"]
     assert result["metrics"]["period_months"] == 12, result["metrics"]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
 finally:

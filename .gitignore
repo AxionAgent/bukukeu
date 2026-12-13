@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 server.log
+uploads/
 *.pdf
 _check.js
 .DS_Store

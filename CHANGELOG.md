@@ -7,6 +7,13 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.5.0] - 2026-12-13
+
+### Added
+
+- Upload archive: every validated PDF stored in `uploads/` (`UPLOAD_DIR` env override) renamed `{company}_{year}_{currency}_{timestamp}_{sha256-12}.pdf` + sidecar JSON metadata (original name, sha256, pages, parsed fields, scan verdict) for corpus/training use; sha256 dedupe; response adds `stored_as`/`sha256`/`duplicate`/`scan`.
+- Upload validation: PDF object-tree scan rejects active content (`/JavaScript`, `/JS`, `/Launch`) with 422; ClamAV (`clamscan` when installed) infected → 400. Embedded files/RichMedia/XFA flagged in sidecar, not rejected. Rejected files never stored.
+
 ## [0.4.0] - 2026-12-13
 
 ### Added
@@ -137,7 +144,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.4.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.5.0...HEAD
+[0.5.0]: https://example.invalid/lapkeu/compare/v0.4.0...v0.5.0
 [0.4.0]: https://example.invalid/lapkeu/compare/v0.3.1...v0.4.0
 [0.3.1]: https://example.invalid/lapkeu/compare/v0.3.0...v0.3.1
 [0.3.0]: https://example.invalid/lapkeu/compare/v0.2.1...v0.3.0

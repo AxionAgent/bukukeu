@@ -4,7 +4,7 @@ Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
 optional LLM summary.
 
-Current version: **V0.4.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
+Current version: **V0.5.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
 follows [Semantic Versioning](https://semver.org/): see
 [Versioning](#versioning).
 
@@ -30,7 +30,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V0.4.0", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V0.5.0", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -55,6 +55,14 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 
 Errors: non-PDF → `400`, >25MB → `413`, no extractable text (scanned PDF) →
 `422` (OCR not implemented yet).
+
+Uploaded PDFs are validated (magic, 25MB cap, PDF object-tree scan rejecting
+`/JavaScript`/`/Launch` actions, ClamAV when installed) and archived to
+`uploads/` (override with `UPLOAD_DIR`) for corpus/training use, renamed
+`{company}_{year}_{currency}_{timestamp}_{sha256-12}.pdf` with a sidecar
+`.json` (original name, sha256, pages, parsed fields, scan verdict).
+Duplicates (same sha256) are not stored twice. Response adds `stored_as`,
+`sha256`, `duplicate`, `scan`. Rejected files are never stored.
 
 ### Optional LLM summary
 
