@@ -438,6 +438,8 @@ def parse_financials(text, line_pages=None):
                     value, col_year = amounts[ci], period["year"]
                     if ci > 0:
                         prior = amounts[ci - 1]
+                    elif len(amounts) > 1 and len(hdr) > 1 and hdr[1] == period["year"] - 1:
+                        prior = amounts[1]  # descending year columns (current first): prior is next column
                 elif hdr and len(hdr) >= 4 and len(amounts) >= len(hdr):
                     value, prior = amounts[-1], amounts[-2]
                 elif len(amounts) >= 4:  # multi-year highlight table, no year header captured

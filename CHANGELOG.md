@@ -5,6 +5,10 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.2] - 2026-12-13
+
+### Fixed
+- Net Income Growth showed `n/a` on reports with descending year columns (current year first, e.g. Bumi Resources): the year-header capture branch recorded the prior-column value only when the period year was not the first column, so `comparatives.net_income` was missing and growth stayed null. Prior now comes from the next column when it is the previous year (mirrors the statement-region column logic). Bumi-layout regression unit added; golden set unchanged 6/6.
 ## [1.0.0-alpha.1] - 2026-12-13
 
 ### Changed

@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.1", server.VERSION
-assert "V1.0.0-alpha.1" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.2", server.VERSION
+assert "V1.0.0-alpha.2" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -464,6 +464,15 @@ _pcfb = server.parse_financials(_CF_BUMI)
 assert _pcfb["fields"]["operating_cash_flow"] == 43176616, _pcfb["fields"]
 assert _pcfb["fields"]["investing_cash_flow"] == -233209401, _pcfb["fields"]
 assert _pcfb["fields"]["financing_cash_flow"] == 270975880, _pcfb["fields"]
+# descending year columns + split label (Bumi EPS-note layout): prior comes from next column
+_NI_BUMI = ("Laporan 2026\n30 September 2026 30 September 2025\n2026 2025\n"
+            "Laba Neto yang dapat Net Income\n"
+            "Diatribusikan kepada Attributable to the\n"
+            "Pemilik Entitas Induk 148,476,889 29,407,132 Owners of the Parent Entity\n")
+_pni = server.parse_financials(_NI_BUMI)
+assert _pni["fields"]["net_income"] == 148476889, _pni["fields"]
+assert _pni["comparatives"]["net_income"] == 29407132, _pni["comparatives"]
+assert server.compute_metrics(_pni["fields"], _pni["comparatives"])["net_income_growth"] == 4.049, _pni["comparatives"]
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]
