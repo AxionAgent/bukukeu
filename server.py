@@ -1038,40 +1038,8 @@ class Handler(BaseHTTPRequestHandler):
             os.remove(sidecar)
         return self._json(200, {"deleted": name})
 
-    def _recalc(self):
-        try:
-            length = int(self.headers.get("Content-Length") or "")
-        except ValueError:
-            return self._json(400, {"error": "Invalid Content-Length"})
-        if length <= 0 or length > 1024 * 1024:
-            return self._json(400, {"error": "Invalid request size"})
-        try:
-            payload = json.loads(self.rfile.read(length).decode("utf-8"))
-        except Exception:
-            return self._json(400, {"error": "Invalid JSON"})
-        def _nums(obj):
-            if obj is None:
-                return {}
-            if not isinstance(obj, dict):
-                return None
-            out = {}
-            for k, v in obj.items():
-                if v is None:
-                    continue
-                if isinstance(v, bool) or not isinstance(v, (int, float)):
-                    return None
-                out[str(k)] = v
-            return out
-        fields = _nums(payload.get("fields"))
-        comparatives = _nums(payload.get("comparatives"))
-        months = payload.get("months")
-        if fields is None or comparatives is None or (months is not None and (isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= 120)):
-            return self._json(400, {"error": "Fields must be numbers"})
-        return self._json(200, {"metrics": compute_metrics(fields, comparatives, months)})
 
     def do_POST(self):
-        if self.path == "/api/recalc":
-            return self._recalc()
         if self.path != "/api/upload":
             return self._json(404, {"error": "not found"})
         try:

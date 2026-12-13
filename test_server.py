@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.12.0", server.VERSION
-assert "V0.12.0" in open("index.html").read()
+assert server.VERSION == "0.13.0", server.VERSION
+assert "V0.13.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -387,16 +387,7 @@ try:
         assert _get_resp.read(5).startswith(b"%PDF-")
     _fk = "revenue" if "revenue" in result["field_meta"] else next(iter(result["field_meta"]))
     assert result["field_meta"][_fk]["page"] >= 1 and isinstance(result["field_meta"][_fk]["score"], int), result["field_meta"]
-    _rc_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/recalc", data=json.dumps({"fields": {"total_assets": 200, "total_liabilities": 150, "equity": 40}, "comparatives": {}, "months": 12}).encode(), headers={"Content-Type": "application/json"}, method="POST")
-    with urllib.request.urlopen(_rc_req, timeout=15) as _rc_resp:
-        _rc = json.load(_rc_resp)
-        assert _rc["metrics"]["balance_ok"] is False, _rc["metrics"]
-    _bad_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/recalc", data=json.dumps({"fields": {"revenue": "x"}}).encode(), headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        urllib.request.urlopen(_bad_req, timeout=15); raise AssertionError("bad recalc should 400")
-    except Exception as _e:
-        assert getattr(_e, "code", None) == 400, _e
-    print("HTTP viewer + recalc OK")
+    print("HTTP viewer OK")
     _del_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/{result['stored_as']}", method="DELETE")
     with urllib.request.urlopen(_del_req, timeout=15) as _del_resp:
         assert json.load(_del_resp)["deleted"] == result["stored_as"]

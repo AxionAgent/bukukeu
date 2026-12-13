@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.13.0] - 2026-12-13
+
+### Removed
+- `POST /api/recalc` endpoint deleted (handler, dispatch, and its HTTP tests). Manual-correction API fully gone server-side, completing the 0.12.0 frontend removal; ratio recomputation happens only at upload time via `compute_metrics`.
+
 ## [0.12.0] - 2026-12-13
 
 ### Changed (frontend)
