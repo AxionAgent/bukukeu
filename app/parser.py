@@ -1,6 +1,11 @@
-"""Regex NLP financial parser: labels, amounts, scoring, regions."""
+"""Parser engine: regex FIELDS patterns (primary) + rapidfuzz fuzzy label
+matching against app/ontology.py phrases (second opinion) + scoring."""
 import re
 
+try:
+    from rapidfuzz import process as _rf_process, fuzz as _rf_fuzz
+except ImportError:  # ponytail: regex-only fallback; install via requirements.txt
+    _rf_process = None
 
 FIELDS = {
     "revenue": r"(pendapatan\s+usaha\s+bersih|pendapatan\s+bersih|penjualan\s+bersih|total\s+pendapatan|pendapatan\s+usaha|total\s+(net\s+)?sales|net\s+sales|revenues?|total\s+revenue|\bsales\b)",
@@ -374,6 +379,29 @@ def detect_period_months(text):
         off += len(ln) + 1
     return best[1] if best else None
 
+
+def _fuzzy_index(lines):
+    """(field, line_idx) -> token_sort score for amount-line labels that regex
+    may miss (synonyms, word order, typos). Regex stays primary; fuzzy-only
+    candidates get a small scoring bonus in parse_financials."""
+    if _rf_process is None:
+        return {}
+    from app.ontology import PHRASE_CHOICES, FUZZY_CUTOFF
+    phrases = [p for p, _ in PHRASE_CHOICES]
+    hits, cache = {}, {}
+    for i, line in enumerate(lines):
+        if not amounts_in_line(line):
+            continue
+        lab = re.sub(r"\s+", " ", re.sub(r"[()]", " ", _label_before(line))).strip()
+        if not lab or len(lab) > 80:
+            continue
+        if lab not in cache:
+            cache[lab] = _rf_process.extractOne(lab, phrases, scorer=_rf_fuzz.token_sort_ratio, score_cutoff=FUZZY_CUTOFF)
+        m = cache[lab]
+        if m:
+            _, f_score, pidx = m
+            hits[(PHRASE_CHOICES[pidx][1], i)] = f_score
+    return hits
 def parse_financials(text, line_pages=None):
     mult, scale_name = detect_scale(text)
     currency = detect_currency(text)
@@ -402,12 +430,13 @@ def parse_financials(text, line_pages=None):
             if _j in year_header:
                 return year_header[_j]
         return None
+    fuzzy_hits = _fuzzy_index(lines)
     for field, pattern in FIELDS.items():
         rx = re.compile(pattern, re.I)
         home = FIELD_REGION.get(field)
         best = None  # (score, value, line, meta) — hierarchy/table/period-aware candidate choice
         for idx, line in enumerate(lines):
-            if not rx.search(line):
+            if not rx.search(line) and (field, idx) not in fuzzy_hits:
                 if not (field.endswith("_cash_flow") and idx + 1 < len(lines) and not amounts_in_line(line) and rx.search(line + " " + lines[idx + 1])):
                     continue
             low = line.lower()
@@ -471,6 +500,9 @@ def parse_financials(text, line_pages=None):
             if field == "ebitda" and not amounts:
                 continue  # covenant prose ("EBITDA to interest at least 200%") / coverage ratios are not EBITDA amounts
             score = 0
+            fuzzy_only = (field, idx) in fuzzy_hits and not rx.search(line)
+            if fuzzy_only:
+                score += (fuzzy_hits[(field, idx)] - 80) // 2  # fuzzy label bonus; exact regex candidates still win ties
             if region is not None and home is not None:
                 score += 50 if region == home else -40
             if amounts:
@@ -497,7 +529,7 @@ def parse_financials(text, line_pages=None):
             if field == "cash" and value < 0:
                 score -= 70  # cash balance cannot be negative; fragments skip this
             if best is None or score > best[0]:
-                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year, "page": _page(eff_idx), "score": score}, prior)
+                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year, "page": _page(eff_idx), "score": score, "match": "fuzzy" if fuzzy_only else "regex"}, prior)
         if best is not None:
             _, value, line, meta, prior = best
             fields[field] = value if field == "eps" else value * mult

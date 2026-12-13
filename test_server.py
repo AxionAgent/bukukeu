@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.4", server.VERSION
-assert "V1.0.0-alpha.4" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.5", server.VERSION
+assert "V1.0.0-alpha.5" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -484,6 +484,16 @@ assert _pwika["company"] == "PT WIJAYA KARYA (Persero)", _pwika["company"]
 assert _pwika["components"]["current_liabilities"] == 12920088870, _pwika["components"]
 assert "ebitda" not in _pwika["fields"], _pwika["fields"]
 assert server.compute_metrics({**_pwika["fields"], **_pwika["components"]}, _pwika["comparatives"])["current_ratio"] == 1.525, _pwika["components"]
+_FZ = ("Laporan Posisi Keuangan 2026 2025\n"
+       "Aset Lancar 7.500.000 7.000.000\n"
+       "Total Current Liablities 5.000.000 4.500.000\n")  # bare synonym + source typo
+_pfz = server.parse_financials(_FZ)
+assert _pfz["components"]["current_assets"] == 7500000, _pfz["components"]
+assert _pfz["components"]["current_liabilities"] == 5000000, _pfz["components"]
+assert server.compute_metrics({**_pfz["fields"], **_pfz["components"]}, _pfz["comparatives"])["current_ratio"] == 1.5, _pfz["components"]
+assert _pfz["field_meta"]["current_liabilities"]["match"] == "fuzzy", _pfz["field_meta"]
+_pprec = server.parse_financials("Total Aset Lancar 9.999.999\nTotal Aset 2.222.222\n")
+assert _pprec["fields"]["total_assets"] == 2222222, _pprec["fields"]  # fuzzy must not confuse subset labels
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]

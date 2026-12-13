@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.5] - 2026-12-13
+
+### Added
+- Parser engine upgrade: regex + rapidfuzz + financial ontology. New `app/ontology.py` holds canonical ID/EN label phrases per field; amount-line labels regex misses (synonyms like `Kewajiban Lancar`, word order, source typos like `Total Current Liablities`) are fuzzy-matched with rapidfuzz `token_sort_ratio` (cutoff 88) as second opinion — regex stays primary, fuzzy-only candidates get a small scoring bonus and `"match": "fuzzy"` in field_meta. Subset labels (`Total Aset Lancar` vs `Total Aset`) stay rejected by threshold. Graceful regex-only fallback when rapidfuzz absent. `rapidfuzz==3.14.7` pinned in requirements.txt. Regression units added; golden set unchanged 6/6.
+
 ## [1.0.0-alpha.4] - 2026-12-13
 
 ### Fixed

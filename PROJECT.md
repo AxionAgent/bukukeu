@@ -60,6 +60,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **1.0.0-alpha.4** — bugfixes from Wijaya Karya Q3-2026 report: parenthesized company names (`PT … (Persero) Tbk`) detected; `Jumlah … Jangka Pendek/Panjang` + `Jumlah Aset Tidak Lancar` component labels matched (current ratio computes); EBITDA requires amount row (covenant prose no longer yields bogus value). Golden set 6/6, `test_server.py` ALL CHECKS PASS.
 
+**1.0.0-alpha.5** — parser engine upgrade: regex + rapidfuzz + financial ontology (`app/ontology.py`). Fuzzy second-opinion label matching (token_sort, cutoff 88) catches synonyms/typos/word-order regex misses; regex remains primary, fuzzy-only wins tagged in field_meta. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
