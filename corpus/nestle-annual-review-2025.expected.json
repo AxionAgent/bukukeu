@@ -1,0 +1,8 @@
+{
+  "fields": {
+  },
+  "currency": "CHF",
+  "period_year": 2025,
+  "period_months": null,
+  "tolerance": 1e-06
+}

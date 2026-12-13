@@ -1,0 +1,9 @@
+{
+  "fields": {
+  },
+  "currency": "IDR",
+  "period_year": 2026,
+  "period_months": 1,
+  "balance": true,
+  "tolerance": 1e-06
+}

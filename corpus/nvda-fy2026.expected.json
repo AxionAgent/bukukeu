@@ -1,0 +1,10 @@
+{
+  "fields": {
+    "eps": 4.93
+  },
+  "currency": "USD",
+  "period_year": 2026,
+  "period_months": 12,
+  "balance": true,
+  "tolerance": 1e-06
+}
