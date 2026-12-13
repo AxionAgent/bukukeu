@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.9.0 - Upload PDF Finance Report</title>
+<title>LapKeu V0.10.0 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -15,7 +15,7 @@ body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background
 h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 .headline{color:var(--accent);font-size:1.25rem;font-weight:600;margin:0 0 1.5rem;text-align:center}
 .drop-zone{border:2px dashed var(--muted);border-radius:10px;padding:2rem 1rem;text-align:center;cursor:pointer;transition:border-color .2s,background .2s;position:relative;overflow:hidden;min-height:44px}
-.drop-zone:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.drop-zone:focus-within{outline:2px solid var(--accent);outline-offset:2px}
 .drop-zone:hover,.drop-zone.dragover{border-color:var(--accent);background:rgba(16,185,129,.08)}
 .drop-zone input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer}
 .drop-zone svg{width:48px;height:48px;margin:0 auto .75rem;color:var(--muted);display:block;pointer-events:none}
@@ -44,10 +44,10 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.9.0</h1>
+<h1>LapKeu V0.10.0</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
-<div class="drop-zone" id="dropZone" role="button" aria-label="Upload PDF finance report" tabindex="0">
+<div class="drop-zone" id="dropZone">
 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m0 0 4 4m-4-4-4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
 <p id="dropText">Drag &amp; drop a PDF file</p>
 <small id="dropHint">or tap to browse</small>
@@ -63,7 +63,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 'use strict';
 const dropZone=document.getElementById('dropZone'),fileInput=document.getElementById('fileInput'),uploadBtn=document.getElementById('uploadBtn'),status=document.getElementById('status'),dropText=document.getElementById('dropText'),dropHint=document.getElementById('dropHint'),form=document.getElementById('uploadForm'),resultDiv=document.getElementById('resultDiv');
 let uploading=false;const clearResult=()=>{resultDiv.replaceChildren();resultDiv.style.display='none';};
-dropZone.addEventListener('keydown',e=>{if(uploading)return;if(e.key==='Enter'||e.key===' '){e.preventDefault();fileInput.click();}});
+fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.version){const h=document.querySelector('h1');if(h)h.textContent='LapKeu '+j.version;document.title='LapKeu '+j.version+' - Upload PDF Finance Report';}}).catch(()=>{});
 const preventDefaults=e=>{e.preventDefault();e.stopPropagation();};
 ['dragenter','dragover','dragleave','drop'].forEach(n=>dropZone.addEventListener(n,preventDefaults));
 ['dragenter','dragover'].forEach(n=>dropZone.addEventListener(n,()=>dropZone.classList.add('dragover')));
@@ -89,14 +89,16 @@ return t;
 }
 function renderResult(res){
 resultDiv.replaceChildren();
-const h=document.createElement('h2');h.textContent=[res.company||'Financial report',res.years&&res.years[0]?'('+res.years[0]+')':''].join(' ').trim();resultDiv.appendChild(h);
-const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.name?' ('+cur.name+')':'')+' · '+cur.confidence+' · '+cur.source):'Currency: not detected';
+const h=document.createElement('h2');h.textContent=[res.company||'Financial report',res.period&&res.period.year?'('+res.period.year+')':(res.years&&res.years[0]?'('+res.years[0]+')':'')].join(' ').trim();resultDiv.appendChild(h);
+const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.name?' ('+cur.name+')':'')+' · '+cur.confidence+' · '+cur.source+(cur.confidence==='low'?' · please verify':'')):'Currency: not detected';
 const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',res.period&&res.period.year?'period: '+res.period.year+(res.period.months&&res.period.months!==12?' · '+res.period.months+' months, ratios annualized':''):'',res.stored_as?'PDF saved on server':'PDF not saved',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
 if(res.summary){const p=document.createElement('p');p.textContent=res.summary;resultDiv.appendChild(p);}
+if(!res.fields||!Object.keys(res.fields).length){const w=document.createElement('p');w.className='meta';w.textContent='No figures were found in this PDF text — it may be scanned (OCR not implemented) or use non-standard labels.';resultDiv.appendChild(w);}
 const f=res.fields||{};
 const h3=document.createElement('h3');h3.textContent='Extracted financials';resultDiv.appendChild(h3);
 resultDiv.appendChild(table([
 ['Revenue',fmtMoney(f.revenue)],['Net income',fmtMoney(f.net_income)],['Gross profit',fmtMoney(f.gross_profit)],
+['Operating income',fmtMoney(f.operating_income)],['EBITDA',fmtMoney(f.ebitda)],
 ['Total assets',fmtMoney(f.total_assets)],['Total liabilities',fmtMoney(f.total_liabilities)],['Equity',fmtMoney(f.equity)],
 ['Cash',fmtMoney(f.cash)],['EPS',fmtMoney(f.eps)]
 ]));
@@ -107,7 +109,8 @@ const m=res.metrics||{};
 const h3b=document.createElement('h3');h3b.textContent='Ratios';resultDiv.appendChild(h3b);
 resultDiv.appendChild(table([
 ['Net margin',fmtPct(m.net_margin)],['Gross margin',fmtPct(m.gross_margin)],['Operating margin',fmtPct(m.operating_margin)],
-['ROA',fmtPct(m.roa)],['ROE',fmtPct(m.roe)],['Debt / Equity',fmtX(m.debt_to_equity)],['Asset turnover',fmtX(m.asset_turnover)]
+['ROA',fmtPct(m.roa)],['ROE',fmtPct(m.roe)],['Liabilities / Equity',fmtX(m.liabilities_to_equity)],['Asset turnover',fmtX(m.asset_turnover)],
+['Balance check',m.balance_ok===null||m.balance_ok===undefined?'n/a':(m.balance_ok?'Balances':'Off by '+fmtMoney(m.balance_diff))]
 ]));
 if(res.excerpt){const d=document.createElement('details');const s=document.createElement('summary');s.textContent='Extracted text excerpt';const pre=document.createElement('pre');pre.textContent=res.excerpt;d.append(s,pre);resultDiv.appendChild(d);}
 const src=document.createElement('p');src.className='meta';src.textContent='Source: '+(res.summary_source||'n/a')+(res.llm_error?' · '+res.llm_error:'');resultDiv.appendChild(src);
@@ -121,11 +124,11 @@ if(!file||!file.size){showStatus('No file selected','error');return;}
 uploading=true;clearResult();
 uploadBtn.disabled=true;uploadBtn.textContent='Reading report…';fileInput.disabled=true;dropZone.classList.add('locked');showStatus('Processing…');
 try{
-const r=await fetch('/api/upload',{method:'POST',body:fd});
+const r=await fetch('/api/upload',{method:'POST',body:fd,signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(180000):undefined});
 const j=await r.json().catch(()=>({}));
 if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
 renderResult(j);showStatus('Upload complete','success');
-}catch(err){clearResult();showStatus('Upload failed: '+err.message,'error');}
+}catch(err){clearResult();showStatus('Upload failed: '+(err.name==='TimeoutError'?'timed out after 3 minutes — try a smaller PDF':err.message),'error');}
 uploading=false;fileInput.disabled=false;dropZone.classList.remove('locked');
 uploadBtn.disabled=!fileInput.files.length;uploadBtn.textContent='Upload PDF';
 });

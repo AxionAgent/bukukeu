@@ -5,6 +5,21 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.10.0] - 2026-12-13
+
+### Fixed (accuracy)
+- Cost-of-sales lines no longer capture `revenue` (SKIP_IF exclusions, EN/ID labels).
+- Dash-for-zero cells (`—`/`–`/`-`) count as empty columns, so the prior-year figure is no longer picked as current.
+- Note-reference numbers no longer fuse with amounts (`31 150,000`; space-grouped amounts split by expected column count).
+- EPS leading-zero decimals parse correctly (`0.125`/`0,125`); `1.234` thousands shorthand kept.
+- Year-header capture accepts text-mixed header rows; pure year rows accepted at any width.
+
+### Changed
+- Metric renamed: `debt_to_equity` → `liabilities_to_equity` (breaking key; same value for positive equity). ROE/ROA/asset-turnover/leverage are `null` when the equity/assets denominator is ≤ 0 (negative-equity trap). New `balance_diff` / `balance_ok` metrics verify assets = liabilities + equity.
+
+### Frontend
+- Heading prefers `period.year`; empty-fields warning; currency "please verify" badge on low confidence; drop-zone single tab stop with `:focus-within` ring; 3-minute fetch timeout with clear message; version heading taken from `/api/health`; Operating income/EBITDA rows and Liabilities/Equity + Balance check rows added.
+
 ## [0.9.0] - 2026-12-13
 
 ### Changed (user decision: no opt-out during NLP training phase)

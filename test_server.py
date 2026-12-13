@@ -17,6 +17,9 @@ assert server.parse_number("123,45") == 123.45                  # ID decimal
 assert server.parse_number("123.45") == 123.45                  # EN decimal
 assert server.parse_number("(1,234)") == -1234                  # accounting negative
 assert server.parse_number("-500") == -500
+assert server.parse_number("0.125") == 0.125
+assert server.parse_number("0,125") == 0.125
+assert server.parse_number("1.234") == 1234
 
 # --- parse_financials on synthetic ID text ---
 SAMPLE = """PT Sample Tbk
@@ -39,7 +42,7 @@ assert f["net_income"] == 1.23456e11, f
 assert f["eps"] == 123.45, f                                    # EPS not scaled
 assert m["net_margin"] == 0.1, m
 assert m["period_months"] == 12 and m["annualization_factor"] == 1.0, m  # annual default: no annualization, avg falls back to period-end
-assert m["debt_to_equity"] == 1.3457, m
+assert m["liabilities_to_equity"] == 1.3457, m
 assert "PT Sample" in (p["company"] or ""), p
 assert 2024 in p["years"]
 assert "Revenue" not in server.template_summary(p, m) or True
@@ -86,13 +89,33 @@ assert server.detect_scale("Revenue measured in trillions of dollars overall.\nI
 assert server.parse_financials("Report 2024\nRugi bersih (200.000)\n")["fields"]["net_income"] == -200000.0
 assert server.parse_financials("Report 2024\nNet loss (200,000)\n")["fields"]["net_income"] == -200000.0
 assert server.parse_financials("Report 2024\nRugi tahun berjalan (50.000)\n")["fields"]["net_income"] == -50000.0
+
+# --- Stage D regressions ---
+assert server.amounts_in_line('Total aset 31 150,000 140,000') == [150000.0, 140000.0]
+assert server.amounts_in_line('Total aset 31 150 000 140 000', 2) == [150000.0, 140000.0]
+assert server.amounts_in_line('Gross profit — 450,000 380,000') == [None, 450000.0, 380000.0]
+_pd = server.parse_financials("INCOME STATEMENT\n2025 2024\nRevenue 1000000 900000\nGross profit — 350000\n")
+assert 'gross_profit' not in _pd['fields'], _pd['fields']
+_pc = server.parse_financials("CONSOLIDATED STATEMENTS OF OPERATIONS\n2025 2024\nCost of sales 400,000 350,000\nSales 1,000,000 900,000\n")
+assert _pc['fields']['revenue'] == 1000000.0, _pc['fields']
+_gl = ["Report 2025", "Year ended Dec 31 2025 2024 2023 2022", "Revenue 1000000 900000 800000 700000"] + [f"Filler narrative {i} about operations" for i in range(20)] + ["Gross profit 400000 350000 300000 250000"]
+_pg = server.parse_financials("\n".join(_gl))
+assert _pg['fields']['gross_profit'] == 400000.0, _pg['fields']
+assert _pg['fields']['revenue'] == 1000000.0, _pg['fields']
+_peps = server.parse_financials("Report 2025\nEarnings per share 0.125\n")
+assert _peps['fields']['eps'] == 0.125, _peps['fields']
+_nm = server.compute_metrics({"net_income": 10, "equity": -100, "total_liabilities": 500, "total_assets": 400})
+assert _nm["roe"] is None and _nm["roe_period"] is None and _nm["liabilities_to_equity"] is None, _nm
+assert _nm["balance_diff"] == 0.0 and _nm["balance_ok"] is True, _nm
+_nm2 = server.compute_metrics({"total_assets": 1000, "total_liabilities": 600})
+assert _nm2["balance_diff"] is None and _nm2["balance_ok"] is None, _nm2
 # audit A5: bare "bulanan" word is not a 1-month period
 assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is None
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.9.0", server.VERSION
-assert "V0.9.0" in open("index.html").read()
+assert server.VERSION == "0.10.0", server.VERSION
+assert "V0.10.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -163,7 +186,7 @@ assert pm["avg_total_assets"] == 1.5e9 and pm["avg_equity"] == 4.5e8, pm
 assert pm["roa_period"] == 0.04 and pm["roa"] == 0.08, pm
 assert pm["roe_period"] == round(60000000 / 4.5e8, 4) and pm["roe"] == round(2 * 60000000 / 4.5e8, 4), pm
 assert pm["asset_turnover_period"] == 0.8 and pm["asset_turnover"] == 1.6, pm
-assert pm["debt_to_equity"] == round(1400000000 / 600000000, 4), pm
+assert pm["liabilities_to_equity"] == round(1400000000 / 600000000, 4), pm
 assert pm["period_months"] == 6 and pm["annualization_factor"] == 2.0, pm
 # eval harness: matching expectations pass, corrupted value fails naming the field
 import eval_reports
@@ -403,7 +426,7 @@ if os.path.exists(REAL_PDF):
     assert rm["roe"] == round(2 * 3733364569 / rm["avg_equity"], 4), rm
     assert rm["asset_turnover"] == round(2 * 859866284805 / rm["avg_total_assets"], 4), rm
     assert rm["roa_period"] == round(3733364569 / rm["avg_total_assets"], 4), rm
-    assert rm["debt_to_equity"] == 0.3705, rm
+    assert rm["liabilities_to_equity"] == 0.3705, rm
     assert rm["period_months"] == 6 and rm["annualization_factor"] == 2.0, rm
     assert "ebitda" not in pr["fields"], pr["fields"]
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])

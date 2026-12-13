@@ -4,7 +4,7 @@ Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
 optional LLM summary.
 
-Current version: **V0.9.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
+Current version: **V0.10.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
 follows [Semantic Versioning](https://semver.org/): see
 [Versioning](#versioning).
 
@@ -30,7 +30,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V0.9.0", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V0.10.0", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -46,7 +46,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
   "field_currency": {},
   "fields": {"revenue": 1234567000000.0, "net_income": 123456000000.0, "eps": 123.45},
   "evidence": {"revenue": "Pendapatan usaha 1.234.567"},
-  "metrics": {"net_margin": 0.1, "gross_margin": 0.37, "debt_to_equity": 1.3457},
+  "metrics": {"net_margin": 0.1, "gross_margin": 0.37, "liabilities_to_equity": 1.3457},
   "summary": "PT Sample (2024) revenue: IDR 1.23T [millions]. …",
   "summary_source": "nlp-template",
   "excerpt": "…"

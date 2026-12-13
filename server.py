@@ -51,7 +51,7 @@ FIELDS = {
 }
 # reject "other income" style lines for main fields
 SKIP_IF = {
-    "revenue": ("lain-lain", "other", "general and administrative", "of units"),
+    "revenue": ("lain-lain", "other", "general and administrative", "of units", "cost of", "costs of", "beban pokok", "harga pokok"),
     "net_income": ("lain-lain", "other"),
     "gross_profit": ("lain-lain", "other"),
     "operating_income": ("underlying", "segment"),
@@ -86,8 +86,8 @@ def parse_number(token):
         parts = token.split(sep)
         if len(parts) > 2:
             token = "".join(parts)  # repeated separator = thousands
-        elif len(parts[1]) == 3 and len(parts[0]) <= 3:
-            token = "".join(parts)  # 1.234 ID-thousands (ponytail: EN 1.234 decimal misreads; EPS only)
+        elif len(parts[1]) == 3 and len(parts[0]) <= 3 and parts[0].strip("0"):
+            token = "".join(parts)  # 1.234 ID-thousands (ponytail: EN 1.234 decimal misreads; EPS only). All-zero head (0.125) stays decimal.
         else:
             token = parts[0] + "." + parts[1]  # decimal
     value = float(token)
@@ -141,13 +141,34 @@ def detect_period(text, years):
     return {"year": years[0] if years else None, "date": None}
 
 
-def amounts_in_line(line):
+def amounts_in_line(line, expected=None):
     """Ordered amount-column values: thousand-grouped (9.999.999 / 1,234,567 / 91 354) or plain >=6-digit ints.
-    Excludes years, page/note refs (5,31,32), decimals like EPS 0.86."""
-    tagged, spans = [], []
-    for m in re.finditer(r"(?<![\d.,])\(?-?\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?\)?(?!\d)", line):
+    Excludes years, page/note refs (5,31,32), decimals like EPS 0.86. Isolated dash tokens are
+    None sentinels (dash-for-zero column) so column indices do not shift."""
+    tagged, spans, first = [], [], []
+    for m in re.finditer(r"(?<![\d.,])\(?-?\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?\)?(?!\d)(?![.,]\d)", line):
         spans.append(m.span())
-        tagged.append((m.start(), parse_number(m.group().replace(" ", ""))))
+        first.append(m)
+    if expected and 0 < len(first) < expected and len(first) == 1 and not re.search(r"(?<!\S)(?:—|–|−)(?!\S)|(?<=\s)-(?=\s)", line):
+        # ponytail: one space-grouped match spanning every column (+leading note ref).
+        # Split into `expected` chunks; drop a leading <=2-digit group as the note ref
+        # when the remainder splits evenly. Only when no dash column is present.
+        raw = first[0].group().strip("()")
+        neg = raw.startswith("-")
+        raw = raw.lstrip("-")
+        if not re.search(r"[.,]\d{1,2}$", raw):
+            g = raw.split(" ")
+            chunks = None
+            if len(g) >= 2 * expected and len(g) % expected == 0:
+                k = len(g) // expected
+                chunks = [g[i * k:(i + 1) * k] for i in range(expected)]
+            elif len(g) >= 2 * expected + 1 and (len(g) - 1) % expected == 0 and len(g[0]) <= 2:
+                k = (len(g) - 1) // expected
+                chunks = [g[1 + i * k:1 + (i + 1) * k] for i in range(expected)]
+            if chunks:
+                tagged.extend((first[0].start(), (-1 if neg else 1) * float("".join(c))) for c in chunks)
+    if not tagged:
+        tagged.extend((m.start(), parse_number(m.group().replace(" ", ""))) for m in first)
     for m in NUM_RE.finditer(line):
         if any(s <= m.start() < e for s, e in spans):
             continue
@@ -157,7 +178,10 @@ def amounts_in_line(line):
             continue
         if re.fullmatch(r"\d{1,3}([.,]\d{3})+([.,]\d{1,2})?", t) or (t.isdigit() and len(t) >= 6):
             tagged.append((m.start(), parse_number(raw)))
-    return [v for _, v in sorted(tagged)]
+    if tagged:
+        for m in re.finditer(r"(?<!\S)(?:—|–|−)(?!\S)|(?<=\s)-(?=\s)", line):
+            tagged.append((m.start(), None))
+    return [v for _, v in sorted(tagged, key=lambda t: t[0])]
 
 
 STATEMENT_HEADINGS = [
@@ -382,8 +406,14 @@ def parse_financials(text):
     year_header = {}
     for _i, _l in enumerate(lines):
         _ys = [int(y) for y in re.findall(r"\b(20\d\d)\b", _l)]
-        if len(_ys) >= 2 and re.fullmatch(r"[\d\s]+", _l.strip()):
+        if len(_ys) < 2:
+            continue
+        if re.fullmatch(r"[\d\s]+", _l.strip()):  # pure year row, any padding width (Toyota 310ch)
             year_header[_i] = _ys
+        elif len(_l) < 160 and re.search(r"\b(?:19|20)\d\d(?:[\s,]+(?:19|20)\d\d)+\b", _l):
+            _rest = re.sub(r"\b(?:19|20)\d\d\b", " ", _l)
+            if not re.search(r"\d{3,}|[.,]\d{3}|\d\s\d{3}", _rest):
+                year_header[_i] = _ys
     def _hdr_at(eff_idx):
         for _j in range(eff_idx, max(-1, eff_idx - 31), -1):
             if _j in year_header:
@@ -401,7 +431,8 @@ def parse_financials(text):
                 continue
             region = region_of[idx]
             col_years = columns.get(region) if region else None
-            amounts = amounts_in_line(line)
+            _hx = _hdr_at(idx) if not col_years else None
+            amounts = amounts_in_line(line, len(col_years) if col_years else (len(_hx) if _hx else None))
             eff_idx = idx
             if not amounts and field not in ("ebitda", "eps"):  # label split from amounts (Toyota/Nestlé wrapped labels); EPS is decimal-only
                 for _k in range(1, 4):
@@ -584,23 +615,32 @@ def compute_metrics(f, comparatives=None, months=None):
     net, rev = f.get("net_income"), f.get("revenue")
     ann_net = net * factor if net is not None else None
     ann_rev = rev * factor if rev is not None else None
+    # negative/zero equity (or assets) makes return/leverage ratios meaningless -> n/a
+    roe_den = avg_equity if avg_equity and avg_equity > 0 else None
+    ast_den = avg_assets if avg_assets and avg_assets > 0 else None
+    eq_end = f.get("equity") if f.get("equity") and f.get("equity") > 0 else None
+    assets, liab, eqv = f.get("total_assets"), f.get("total_liabilities"), f.get("equity")
+    balance_diff = assets - liab - eqv if None not in (assets, liab, eqv) else None
+    balance_ok = None if balance_diff is None else abs(balance_diff) <= max(1.0, 0.005 * abs(assets))
     return {
         "net_margin": _ratio(net, rev),
         "gross_margin": _ratio(f.get("gross_profit"), rev),
         "operating_margin": _ratio(f.get("operating_income"), rev),
-        "roa": _ratio(ann_net, avg_assets),
-        "roe": _ratio(ann_net, avg_equity),
-        "debt_to_equity": _ratio(f.get("total_liabilities"), f.get("equity")),
-        "asset_turnover": _ratio(ann_rev, avg_assets),
-        "roa_period": _ratio(net, avg_assets),
-        "roe_period": _ratio(net, avg_equity),
-        "asset_turnover_period": _ratio(rev, avg_assets),
+        "roa": _ratio(ann_net, ast_den),
+        "roe": _ratio(ann_net, roe_den),
+        "liabilities_to_equity": _ratio(liab, eq_end),
+        "asset_turnover": _ratio(ann_rev, ast_den),
+        "roa_period": _ratio(net, ast_den),
+        "roe_period": _ratio(net, roe_den),
+        "asset_turnover_period": _ratio(rev, ast_den),
         "avg_total_assets": avg_assets,
         "avg_equity": avg_equity,
         "annualized_net_income": ann_net,
         "annualized_revenue": ann_rev,
         "period_months": months,
         "annualization_factor": round(factor, 4),
+        "balance_diff": balance_diff,
+        "balance_ok": balance_ok,
     }
 
 
@@ -633,8 +673,10 @@ def template_summary(parsed, metrics):
     warn = []
     if metrics.get("net_margin") is not None and metrics["net_margin"] < 0:
         warn.append("net loss — margin negative")
-    if metrics.get("debt_to_equity") is not None and metrics["debt_to_equity"] > 2:
-        warn.append(f"high leverage (debt/equity {metrics['debt_to_equity']:.2f})")
+    if metrics.get("liabilities_to_equity") is not None and metrics["liabilities_to_equity"] > 2:
+        warn.append(f"high leverage (liabilities/equity {metrics['liabilities_to_equity']:.2f})")
+    if f.get("equity") is not None and f["equity"] < 0:
+        warn.append("negative equity — ROE not meaningful")
     if metrics.get("roe") is not None and metrics["roe"] < 0:
         warn.append("negative ROE")
     if warn:

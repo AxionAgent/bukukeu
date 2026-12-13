@@ -38,6 +38,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   field/currency/period/metrics accuracy vs hand-checked ground truth.
 **0.9.0 (Stage C round 1)** — user decision: remove both checkboxes. Storage always on (PDF + sidecar per accepted upload, training corpus); LLM summary always attempted when `OPENAI_API_KEY` set. New `DELETE /api/files/<stored_as>` endpoint (basename-guarded, removes PDF + sidecar). `log_message` override removed (requests logged to server log). Sidecar written via tmp + `os.replace`. Deferred: subprocess parse isolation, LLM summary-number verification, module split, bind/auth (A2).
 
+**0.10.0 (Stage D)** — audit Stage 2 leftovers: cost-of-sales / dash-for-zero / note-join / EPS-decimal accuracy fixes with regression tests; text-mixed year headers (pure rows any width, radius stays 30); negative-equity ratios → null; `debt_to_equity` → `liabilities_to_equity`; `balance_diff`/`balance_ok` metrics; frontend polish (`:focus-within` drop zone, fetch timeout, health version, balance row). Deferred to Stage E: per-row manual correction + ratio recalc, source viewer, export, multi-company compare, OCR, subprocess isolation, LLM-number verification.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
@@ -53,6 +55,14 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - Real LLM key configuration + summary quality check against the template.
 - History/multi-file comparison, export (CSV/JSON download).
 - Auth/multi-user — only if deployment scope demands it (YAGNI until then).
+
+### Stage E plan (audit Stage 4: product features)
+- Source viewer: evidence line → jump to source page/region in the uploaded PDF.
+- Per-row manual correction: edit any extracted field, ratios recomputed client-side (`compute_metrics` parity) or via re-POST.
+- Export: CSV/JSON download of fields+metrics; multi-company comparison view (two uploads side by side).
+- Cash-flow figures (operating/investing/financing), YoY growth, current ratio — new fields/metrics once labels verified on corpus.
+- OCR for scanned PDFs (currently 422); confidence badge per field.
+- Infra: subprocess parse isolation, LLM summary-number verification, module split, bind/auth (A2, only if deployment demands).
 
 ## Known limits
 
