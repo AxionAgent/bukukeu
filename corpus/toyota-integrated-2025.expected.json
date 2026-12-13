@@ -1,5 +1,7 @@
 {
   "fields": {
   },
+  "currency": "JPY",
+  "period_year": 2025,
   "tolerance": 1e-06
 }
