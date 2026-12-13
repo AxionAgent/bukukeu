@@ -1,0 +1,386 @@
+#!/usr/bin/env python3
+"""LapKeu V0.0.1 backend: PDF text -> NLP financial extraction -> ratios (+ optional LLM summary).
+
+Stdlib + pypdf only. LLM is optional: set OPENAI_API_KEY (+ OPENAI_MODEL,
+OPENAI_BASE_URL for OpenAI-compatible endpoints) to get an LLM summary;
+without a key, a deterministic template summary from extracted fields is used.
+"""
+import io
+import json
+import os
+import re
+import subprocess
+import urllib.request
+from email import message_from_bytes
+from email.policy import default as email_default
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+MAX_BYTES = 25 * 1024 * 1024
+
+# label regex (EN + ID/IDX) -> field; ordered specific-first per field below
+FIELDS = {
+    "revenue": r"(pendapatan\s+usaha\s+bersih|pendapatan\s+bersih|penjualan\s+bersih|total\s+pendapatan|pendapatan\s+usaha|total\s+(net\s+)?sales|net\s+sales|revenues?|total\s+revenue)",
+    "gross_profit": r"(laba\s+kotor|gross\s+profit)",
+    "operating_income": r"(laba\s+usaha|laba\s+operasi|operating\s+(income|profit))",
+    "ebitda": r"\bebitda\b",
+    "net_income": r"(laba\s+bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
+    "total_assets": r"(total\s+aset|jumlah\s+aset|total\s+assets)",
+    "total_liabilities": r"(total\s+liabilitas|jumlah\s+liabilitas|total\s+liabilities)",
+    "equity": r"(total\s+ekuitas|jumlah\s+ekuitas|ekuitas\s+yang\s+dapat\s+diatribusikan|total\s+equity|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
+    "cash": r"(kas\s+dan\s+setara\s+kas|cash\s+and\s+cash\s+equivalents)",
+    "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|basic\s+eps|diluted\s+eps|\beps\b)",
+}
+# reject "other income" style lines for main fields
+SKIP_IF = {
+    "revenue": ("lain-lain", "other"),
+    "net_income": ("lain-lain", "other"),
+    "gross_profit": ("lain-lain", "other"),
+}
+SCALE_PATTERNS = [
+    (r"(dalam\s+triliunan|in\s+trillions)", 1e12, "trillions"),
+    (r"(dalam\s+miliaran|in\s+billions)", 1e9, "billions"),
+    (r"(dalam\s+jutaan|in\s+millions)", 1e6, "millions"),
+    (r"(dalam\s+ribuan|in\s+thousands)", 1e3, "thousands"),
+]
+NUM_RE = re.compile(r"\(?-?\d[\d.,]*\d\)?|\(?-?\d\)?")
+
+
+def parse_number(token):
+    token = token.strip()
+    negative = token.startswith("(") or token.startswith("-")
+    token = token.strip("()").replace("-", "")
+    token = token.rstrip(".,")
+    if "." in token and "," in token:
+        # last separator is decimal: ID 1.234.567,89 or EN 1,234,567.89
+        dec = "." if token.rfind(".") > token.rfind(",") else ","
+        other = "," if dec == "." else "."
+        token = token.replace(other, "").replace(dec, ".")
+    elif "," in token or "." in token:
+        sep = "," if "," in token else "."
+        parts = token.split(sep)
+        if len(parts) > 2:
+            token = "".join(parts)  # repeated separator = thousands
+        elif len(parts[1]) == 3 and len(parts[0]) <= 3:
+            token = "".join(parts)  # 1.234 ID-thousands (ponytail: EN 1.234 decimal misreads; EPS only)
+        else:
+            token = parts[0] + "." + parts[1]  # decimal
+    value = float(token)
+    return -value if negative else value
+
+
+def first_value_in_line(line):
+    tokens = list(NUM_RE.finditer(line))
+    for i, m in enumerate(tokens):
+        raw = m.group()
+        value = parse_number(raw)
+        # skip a leading year column header (2024 2023 ...) when numbers follow
+        if re.fullmatch(r"(19|20)\d\d", raw.strip("()")) and i + 1 < len(tokens):
+            continue
+        return value
+    return None
+
+
+def detect_scale(text):
+    low = text.lower()[:8000]
+    for pattern, mult, name in SCALE_PATTERNS:
+        if re.search(pattern, low):
+            return mult, name
+    return 1.0, "units"
+
+# code -> (name, symbol, pattern); specific dollar currencies checked before USD
+CURRENCIES = {
+    "IDR": ("Indonesian Rupiah", "Rp", r"\bIDR\b|\bRupiah\b|(?<![A-Za-z])Rp(?![A-Za-z])"),
+    "SGD": ("Singapore Dollar", "S$", r"\bSGD\b|(?<![A-Za-z])S\$|Singapore\s+Dollars?|Dolar\s+Singapura"),
+    "HKD": ("Hong Kong Dollar", "HK$", r"\bHKD\b|(?<![A-Za-z])HK\$|Hong\s+Kong\s+Dollars?"),
+    "AUD": ("Australian Dollar", "A$", r"\bAUD\b|(?<![A-Za-z])A\$|Australian\s+Dollars?"),
+    "USD": ("US Dollar", "$", r"\bUSD\b|(?<![A-Za-z])US\$|\bUS\s+Dollars?\b|\bDolar\s+AS\b"),
+    "EUR": ("Euro", "€", r"\bEUR\b|\bEuros?\b|€"),
+    "GBP": ("Pound Sterling", "£", r"\bGBP\b|Poundsterling|Pound\s+Sterling|£"),
+    "JPY": ("Japanese Yen", "¥", r"\bJPY\b|\bYen\b|¥"),
+    "CNY": ("Chinese Yuan", "CNY", r"\bCNY\b|\bYuan\b"),
+    "MYR": ("Malaysian Ringgit", "RM", r"\bMYR\b|\bRinggit\b|(?<![A-Za-z])RM(?=\s?\d)"),
+}
+_CURRENCY_ORDER = ["IDR", "SGD", "HKD", "AUD", "USD", "EUR", "GBP", "JPY", "CNY", "MYR"]
+_WEAK_USD = re.compile(r"(?<![A-Za-z])\$(?=\s?\d)|\bDollars?\b|\bDolar\b")
+
+
+def _code_from_token(token):
+    if not token:
+        return None
+    t = token.strip(" .,;:()[]")
+    for code in _CURRENCY_ORDER:
+        if re.search(CURRENCIES[code][2], t, re.I):
+            return code
+    m = re.search(r"\b([A-Z]{3})\b", t)
+    return m.group(1) if m else None
+
+
+def _currency_obj(code, confidence, source, evidence):
+    if code is None:
+        return {"code": None, "name": None, "symbol": None, "confidence": confidence, "source": source, "evidence": evidence}
+    name, symbol = CURRENCIES.get(code, (code, ""))[:2]
+    return {"code": code, "name": name, "symbol": symbol, "confidence": confidence, "source": source, "evidence": evidence}
+
+
+def currency_in_line(line):
+    for code in _CURRENCY_ORDER:
+        if re.search(CURRENCIES[code][2], line, re.I):
+            return code
+    return "USD" if _WEAK_USD.search(line) else None
+
+
+def detect_currency(text):
+    head = text[:30000]
+    # 1) explicit presentation/functional currency statement wins over mere mentions
+    m = re.search(r"(?:mata uang (?:penyajian|fungsional|pelaporan)|(?:presentation|functional|reporting) currency)\s*[:=\-]?\s*([^\n,;]{2,40})", head, re.I)
+    if m:
+        code = _code_from_token(m.group(1))
+        if code:
+            return _currency_obj(code, "high", "presentation currency phrase", [m.group(0).strip()[:180]])
+    # 2) scale/presentation phrase: "disajikan dalam jutaan Rupiah" / "expressed in millions of US dollars"
+    m = re.search(r"(?:disajikan|dinyatakan|disusun|expressed|presented|stated)[^\n.]{0,100}?(?:dalam|in)\s+(?:jutaan|ribuan|miliaran|triliunan|millions?|thousands?|billions?|trillions?)?\s*(?:of\s+)?([A-Za-z$€£¥]{2,40}(?:\s+[A-Za-z]{1,20}){0,2})", head, re.I)
+    if m:
+        code = _code_from_token(m.group(1))
+        if code:
+            return _currency_obj(code, "high", "scale/presentation phrase", [m.group(0).strip()[:180]])
+    # 3) voting over currency mentions; tie -> unknown (never guess)
+    scores = {}
+    for code, (_, _, pat) in CURRENCIES.items():
+        n = len(re.findall(pat, head, re.I))
+        if n:
+            scores[code] = float(n)
+    weak = len(_WEAK_USD.findall(head))
+    if weak:
+        scores["USD"] = scores.get("USD", 0) + weak * 0.5
+    if not scores:
+        return _currency_obj(None, "none", "not detected", [])
+    ranked = sorted(scores.items(), key=lambda kv: -kv[1])
+    top_code, top = ranked[0]
+    second = ranked[1][1] if len(ranked) > 1 else 0
+    rx = re.compile(CURRENCIES[top_code][2], re.I) if top_code in CURRENCIES else _WEAK_USD
+    evidence = [ln.strip()[:180] for ln in head.splitlines() if rx.search(ln)][:3]
+    if not evidence:
+        evidence = [ln.strip()[:180] for ln in head.splitlines() if _WEAK_USD.search(ln)][:3]
+    if top == second:
+        return _currency_obj(None, "none", "ambiguous: " + ", ".join(c for c, _ in ranked[:2]), evidence)
+    confidence = "medium" if top >= 3 and top >= 2 * second else "low"
+    return _currency_obj(top_code, confidence, "document voting", evidence)
+
+
+def parse_financials(text):
+    mult, scale_name = detect_scale(text)
+    currency = detect_currency(text)
+    fields, evidence, field_currency = {}, {}, {}
+    lines = text.splitlines()
+    for field, pattern in FIELDS.items():
+        rx = re.compile(pattern, re.I)
+        for idx, line in enumerate(lines):
+            if not rx.search(line):
+                continue
+            low = line.lower()
+            if any(s in low for s in SKIP_IF.get(field, ())):
+                continue
+            value = first_value_in_line(line)
+            if value is None and idx + 1 < len(lines):
+                value = first_value_in_line(lines[idx + 1])
+            if value is None:
+                continue
+            is_eps = field == "eps"
+            fields[field] = value if is_eps else value * mult
+            evidence[field] = line.strip()[:200]
+            line_currency = currency_in_line(line)
+            if line_currency:
+                field_currency[field] = line_currency
+            break
+    years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
+    company = None
+    m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])
+    if m:
+        company = re.sub(r"\s+", " ", m.group(1)).strip()
+    return {"fields": fields, "evidence": evidence, "scale": scale_name,
+            "currency": currency, "field_currency": field_currency,
+            "years": years, "company": company}
+
+
+def _ratio(num, den):
+    return round(num / den, 4) if num is not None and den else None
+
+
+def compute_metrics(f):
+    return {
+        "net_margin": _ratio(f.get("net_income"), f.get("revenue")),
+        "gross_margin": _ratio(f.get("gross_profit"), f.get("revenue")),
+        "operating_margin": _ratio(f.get("operating_income"), f.get("revenue")),
+        "roa": _ratio(f.get("net_income"), f.get("total_assets")),
+        "roe": _ratio(f.get("net_income"), f.get("equity")),
+        "debt_to_equity": _ratio(f.get("total_liabilities"), f.get("equity")),
+        "asset_turnover": _ratio(f.get("revenue"), f.get("total_assets")),
+    }
+
+
+def fmt(n):
+    if n is None:
+        return "n/a"
+    if abs(n) >= 1e12:
+        return f"{n/1e12:,.2f}T"
+    if abs(n) >= 1e9:
+        return f"{n/1e9:,.2f}B"
+    if abs(n) >= 1e6:
+        return f"{n/1e6:,.2f}M"
+    return f"{n:,.2f}"
+
+
+def template_summary(parsed, metrics):
+    f = parsed["fields"]
+    if not f:
+        return "No standard financial line items detected in this PDF. It may be a scanned/image PDF (needs OCR) or use non-standard labels. See excerpt below."
+    parts = []
+    who = parsed.get("company") or "This report"
+    if parsed["years"]:
+        who += f" ({parsed['years'][0]})"
+    cur = (parsed.get("currency") or {}).get("code") or "currency not detected"
+    if f.get("revenue") is not None:
+        parts.append(f"{who} revenue: {cur} {fmt(f['revenue'])} [{parsed['scale']}].")
+    if f.get("net_income") is not None:
+        m = metrics.get("net_margin")
+        parts.append(f"Net income: {cur} {fmt(f['net_income'])}" + (f" (net margin {m*100:.1f}%)." if m is not None else "."))
+    warn = []
+    if metrics.get("net_margin") is not None and metrics["net_margin"] < 0:
+        warn.append("net loss — margin negative")
+    if metrics.get("debt_to_equity") is not None and metrics["debt_to_equity"] > 2:
+        warn.append(f"high leverage (debt/equity {metrics['debt_to_equity']:.2f})")
+    if metrics.get("roe") is not None and metrics["roe"] < 0:
+        warn.append("negative ROE")
+    if warn:
+        parts.append("Watch: " + "; ".join(warn) + ".")
+    parts.append("Ratios computed from extracted fields only — verify against source tables before investing.")
+    return " ".join(parts)
+
+
+def llm_summary(parsed, metrics, excerpt):
+    key = os.environ.get("OPENAI_API_KEY")
+    if not key:
+        return None
+    base = os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
+    model = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
+    prompt = (
+        "You are a financial analyst assistant. Summarize this stock financial report in 4-6 plain sentences. "
+        "Use ONLY the extracted fields/ratios provided; do not invent numbers. Note risks. Language: match the report (Indonesian or English).\n"
+        f"CURRENCY: {json.dumps(parsed.get('currency'))}\nFIELDS: {json.dumps(parsed['fields'])}\nRATIOS: {json.dumps(metrics)}\nEXCERPT:\n{excerpt[:12000]}"
+    )
+    req = urllib.request.Request(
+        base + "/chat/completions",
+        data=json.dumps({"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.2}).encode(),
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=30) as resp:
+        data = json.load(resp)
+    return data["choices"][0]["message"]["content"].strip()
+
+
+def extract_pdf_text(data):
+    try:
+        from pypdf import PdfReader
+        reader = PdfReader(io.BytesIO(data))
+        pages = [(p.extract_text() or "") for p in reader.pages]
+        return "\n".join(pages), len(pages)
+    except Exception:
+        # fallback: native pdftotext if present
+        proc = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data, capture_output=True, timeout=60)
+        if proc.returncode != 0:
+            raise ValueError("Could not read PDF (corrupt or unsupported?)")
+        return proc.stdout.decode("utf-8", "replace"), 0
+
+
+def parse_multipart(content_type, body):
+    msg = message_from_bytes(
+        f"Content-Type: {content_type}\r\n\r\n".encode() + body,
+        policy=email_default,
+    )
+    for part in msg.iter_parts():
+        if part.get_param("name", header="content-disposition") == "pdf":
+            return part.get_filename() or "upload.pdf", part.get_payload(decode=True)
+    return None, None
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt_, *args):
+        pass
+
+    def _json(self, code, obj):
+        body = json.dumps(obj).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            try:
+                body = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "index.html"), "rb").read()
+            except FileNotFoundError:
+                return self._json(404, {"error": "index.html not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+        elif self.path == "/api/health":
+            self._json(200, {"ok": True, "version": "V0.0.1", "llm": bool(os.environ.get("OPENAI_API_KEY"))})
+        else:
+            self._json(404, {"error": "not found"})
+
+    def do_POST(self):
+        if self.path != "/api/upload":
+            return self._json(404, {"error": "not found"})
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BYTES + 1024 * 1024:
+            return self._json(413, {"error": "File too large. Max 25MB"})
+        body = self.rfile.read(length) if length else b""
+        filename, data = parse_multipart(self.headers.get("Content-Type", ""), body)
+        if not data:
+            return self._json(400, {"error": "Field 'pdf' is required"})
+        if not data[:5].startswith(b"%PDF-"):
+            return self._json(400, {"error": "File is not a PDF"})
+        if len(data) > MAX_BYTES:
+            return self._json(413, {"error": "File too large. Max 25MB"})
+        try:
+            text, pages = extract_pdf_text(data)
+        except Exception as e:
+            return self._json(422, {"error": str(e)})
+        if len(text.strip()) < 50:
+            return self._json(422, {"error": "No extractable text found. Scanned/image PDF needs OCR — not supported yet.", "filename": os.path.basename(filename), "pages": pages})
+        parsed = parse_financials(text)
+        metrics = compute_metrics(parsed["fields"])
+        source, summary, llm_error = "nlp-template", template_summary(parsed, metrics), None
+        try:
+            llm = llm_summary(parsed, metrics, text)
+            if llm:
+                source, summary = "llm:" + os.environ.get("OPENAI_MODEL", "gpt-4o-mini"), llm
+        except Exception as e:
+            llm_error = f"LLM failed ({e}); used NLP summary"
+        self._json(200, {
+            "filename": os.path.basename(filename),
+            "pages": pages,
+            "chars": len(text),
+            "company": parsed["company"],
+            "years": parsed["years"],
+            "scale": parsed["scale"],
+            "currency": parsed["currency"],
+            "field_currency": parsed["field_currency"],
+            "fields": parsed["fields"],
+            "evidence": parsed["evidence"],
+            "metrics": metrics,
+            "summary": summary,
+            "summary_source": source,
+            **({"llm_error": llm_error} if llm_error else {}),
+            "excerpt": text[:4000],
+        })
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "3000"))
+    print(f"LapKeu server at http://localhost:{port}/", flush=True)
+    ThreadingHTTPServer(("", port), Handler).serve_forever()

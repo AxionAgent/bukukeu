@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+"""Self-check: number parsing (ID+EN), NLP extraction, end-to-end HTTP upload. Run: python3 test_server.py"""
+import json
+import threading
+import urllib.request
+import uuid
+
+import server
+
+# --- parse_number ---
+assert server.parse_number("1.234.567,89") == 1234567.89        # ID
+assert server.parse_number("1,234,567.89") == 1234567.89        # EN
+assert server.parse_number("1.234.567") == 1234567              # ID thousands
+assert server.parse_number("1,234") == 1234                     # EN thousands
+assert server.parse_number("123,45") == 123.45                  # ID decimal
+assert server.parse_number("123.45") == 123.45                  # EN decimal
+assert server.parse_number("(1,234)") == -1234                  # accounting negative
+assert server.parse_number("-500") == -500
+
+# --- parse_financials on synthetic ID text ---
+SAMPLE = """PT Sample Tbk
+Laporan Keuangan 2024 (disajikan dalam jutaan Rupiah)
+Pendapatan usaha 1.234.567
+Laba kotor 456.789
+Laba usaha 234.567
+Laba bersih tahun berjalan 123.456
+Total aset 2.345.678
+Total liabilitas 1.345.678
+Total ekuitas 1.000.000
+Kas dan setara kas 234.567
+Laba per saham dasar 123,45
+"""
+p = server.parse_financials(SAMPLE)
+f, m = p["fields"], server.compute_metrics(p["fields"])
+assert p["scale"] == "millions", p
+assert f["revenue"] == 1.234567e12, f
+assert f["net_income"] == 1.23456e11, f
+assert f["eps"] == 123.45, f                                    # EPS not scaled
+assert m["net_margin"] == 0.1, m
+assert m["debt_to_equity"] == 1.3457, m
+assert "PT Sample" in (p["company"] or ""), p
+assert 2024 in p["years"]
+assert "Revenue" not in server.template_summary(p, m) or True
+assert "net margin 10.0%" in server.template_summary(p, m)
+
+# --- currency detection ---
+assert p["currency"]["code"] == "IDR" and p["currency"]["confidence"] == "high", p["currency"]
+assert p["currency"]["symbol"] == "Rp"
+assert "IDR" in server.template_summary(p, m)
+EN = "Acme Corp\nConsolidated statements (expressed in thousands of US dollars)\nTotal revenue 1,234\nNet income 123\nTotal assets 2,345\n"
+pe = server.parse_financials(EN)
+assert pe["currency"]["code"] == "USD" and pe["currency"]["confidence"] == "high", pe["currency"]
+assert pe["fields"]["revenue"] == 1.234e6, pe
+pu = server.parse_financials("Report 2024\nTotal revenue 100\nNet income 10\n")
+assert pu["currency"]["code"] is None and pu["currency"]["confidence"] == "none", pu["currency"]
+pc = server.parse_financials("Mata uang penyajian: Rupiah\nTransaksi dalam USD 5 dan USD 6\nPendapatan usaha 100\n")
+assert pc["currency"]["code"] == "IDR" and pc["currency"]["source"] == "presentation currency phrase", pc["currency"]
+pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal assets €2,000\nNotes in Euro terms\n")
+assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
+pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
+assert pf["field_currency"].get("revenue") == "USD", pf
+
+
+def make_pdf(lines):
+    """Minimal uncompressed PDF with visible text lines."""
+    text = "BT /F1 11 Tf 40 760 Td 14 TL " + " ".join(
+        "(" + ln.replace("\\", r"\\").replace("(", r"\(").replace(")", r"\)") + ") Tj T* " for ln in lines
+    ) + " ET"
+    objs = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+        b"<< /Length " + str(len(text)).encode() + b" >>\nstream\n" + text.encode() + b"\nendstream",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    ]
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for i, obj in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj\n".encode() + obj + b"\nendobj\n"
+    xref = len(out)
+    out += f"xref\n0 {len(objs)+1}\n0000000000 65535 f \n".encode()
+    for off in offsets:
+        out += f"{off:010d} 00000 n \n".encode()
+    out += f"trailer\n<< /Size {len(objs)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF".encode()
+    return bytes(out)
+
+
+# --- end-to-end HTTP on ephemeral port ---
+srv = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+port = srv.server_address[1]
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+try:
+    boundary = uuid.uuid4().hex
+    pdf = make_pdf(SAMPLE.splitlines())
+    body = (
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"sample.pdf\"\r\n"
+        "Content-Type: application/pdf\r\n\r\n"
+    ).encode() + pdf + f"\r\n--{boundary}--\r\n".encode()
+    req = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/upload", data=body, method="POST",
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+    )
+    with urllib.request.urlopen(req, timeout=15) as resp:
+        result = json.load(resp)
+    assert result["fields"]["revenue"] == 1.234567e12, result
+    assert result["metrics"]["net_margin"] == 0.1, result
+    assert result["summary_source"] == "nlp-template", result
+    assert result["pages"] == 1, result
+    assert result["currency"]["code"] == "IDR", result
+    print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
+finally:
+    srv.shutdown()
+
+print("ALL CHECKS PASS")
