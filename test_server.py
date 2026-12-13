@@ -59,6 +59,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
+assert server.VERSION == "0.1.0", server.VERSION
+assert "V0.1.0" in open("index.html").read()
 
 
 def make_pdf(lines):

@@ -1,0 +1,45 @@
+# Project — LapKeu
+
+## Goal
+
+Help users read stock financial reports fast: upload a PDF report, get the
+key financials, ratios, and reporting currency extracted automatically —
+locally, deterministically, without inventing numbers.
+
+## Status
+
+Current version **V0.1.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
+Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
+
+## Milestones
+
+- [x] **0.0.1** — PDF upload screen (drag-drop/browse, mobile-first);
+  backend PDF text extraction; ID+EN NLP extraction of financials; scale
+  detection; ratios; template summary + optional LLM; results panel.
+- [x] **0.1.0** — Currency detection (IDR/USD/EUR/… with evidence and
+  confidence, never guessed); `VERSION` + SemVer policy; git repo + tags;
+  project docs (README/AGENTS/ARCHITECTURE/PROJECT/CHANGELOG).
+
+## Roadmap (backlog, unordered)
+
+- OCR for scanned/image PDFs (currently 422).
+- Multi-year table columns (per-year fields instead of first number).
+- Mixed-currency statements at column level.
+- Real LLM key configuration + summary quality check against the template.
+- History/multi-file comparison, export (CSV/JSON download).
+- Auth/multi-user — only if deployment scope demands it (YAGNI until then).
+
+## Known limits
+
+- Scanned PDF → 422; multi-year tables take first number after label.
+- `1.234` treated as ID thousands (EN decimal misreads; main impact EPS).
+- LLM is optional and off without `OPENAI_API_KEY`; template summary is the
+  guaranteed path.
+
+## Principles
+
+- Boring over clever: stdlib + `pypdf`, single-file frontend, no framework.
+- Deterministic extraction first; LLM only summarizes extracted data.
+- Every change: SemVer bump + CHANGELOG entry + green self-check (see
+  [AGENTS.md](AGENTS.md)).

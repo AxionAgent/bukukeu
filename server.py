@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LapKeu V0.0.1 backend: PDF text -> NLP financial extraction -> ratios (+ optional LLM summary).
+"""LapKeu V0.1.0 backend: PDF text -> NLP financial extraction -> ratios (+ optional LLM summary).
 
 Stdlib + pypdf only. LLM is optional: set OPENAI_API_KEY (+ OPENAI_MODEL,
 OPENAI_BASE_URL for OpenAI-compatible endpoints) to get an LLM summary;
@@ -16,6 +16,15 @@ from email.policy import default as email_default
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 MAX_BYTES = 25 * 1024 * 1024
+
+def _load_version():
+    try:
+        return open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "VERSION")).read().strip() or "0.0.0"
+    except OSError:
+        return "0.0.0"
+
+
+VERSION = _load_version()
 
 # label regex (EN + ID/IDX) -> field; ordered specific-first per field below
 FIELDS = {
@@ -328,7 +337,7 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
         elif self.path == "/api/health":
-            self._json(200, {"ok": True, "version": "V0.0.1", "llm": bool(os.environ.get("OPENAI_API_KEY"))})
+            self._json(200, {"ok": True, "version": "V" + VERSION, "llm": bool(os.environ.get("OPENAI_API_KEY"))})
         else:
             self._json(404, {"error": "not found"})
 
