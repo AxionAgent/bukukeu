@@ -61,8 +61,8 @@ pv = server.parse_financials("Report\nRevenue €1,234\nNet income €123\nTotal
 assert pv["currency"]["code"] == "EUR" and pv["currency"]["confidence"] == "medium", pv["currency"]
 pf = server.parse_financials("Report\nTotal revenue US$ 1,234\nNet income 123\n")
 assert pf["field_currency"].get("revenue") == "USD", pf
-assert server.VERSION == "0.3.1", server.VERSION
-assert "V0.3.1" in open("index.html").read()
+assert server.VERSION == "0.4.0", server.VERSION
+assert "V0.4.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -155,6 +155,41 @@ en = server.parse_financials(
 assert en["fields"]["total_assets"] == 1200000000, en["fields"]
 assert en["comparatives"] == {"total_assets": 900000000, "total_liabilities": 500000000, "equity": 400000000}, en["comparatives"]
 assert en["currency"]["code"] == "USD" and en["period"]["months"] == 12, en
+
+# dataset regressions: EN shareholders' equity + statements of income, space-grouped amounts + year header pick,
+# prose "sebesar" revenue rejection, CHF currency, most-frequent-year period fallback
+en2 = server.parse_financials(
+    "For the year ended January 25, 2026\n"
+    "(in millions)\n"
+    "CONSOLIDATED BALANCE SHEETS\n"
+    "January 25, 2026 January 26, 2025\n"
+    "Total assets $ 900,000 $ 800,000\n"
+    "Total liabilities 400,000 350,000\n"
+    "Total shareholders' equity 500,000 450,000\n"
+    "CONSOLIDATED STATEMENTS OF INCOME\n"
+    "Revenue $ 215,938 $ 130,497\n"
+    "Gross profit 153,463 97,858\n"
+    "Operating income 130,387 80,000\n"
+    "Net income $ 120,067 $ 72,880\n"
+)
+assert en2["fields"]["equity"] == 500000000000, en2["fields"]
+assert en2["fields"]["revenue"] == 215938000000, en2["fields"]
+assert en2["fields"]["operating_income"] == 130387000000, en2["fields"]
+assert en2["fields"]["net_income"] == 120067000000, en2["fields"]
+
+sp = server.parse_financials(
+    "Key figures (consolidated)\n"
+    "In millions of CHF (except per share)\n"
+    "2024 2025\n"
+    "Sales 91 354  89 490\n"
+    "Total penjualan bersih sebesar Rp 691.492 adalah contoh\n"
+    "Basic earnings per share CHF 4.19 3.51\n"
+)
+assert sp["fields"]["revenue"] == 89490000000, sp["fields"]
+assert sp["fields"]["eps"] == 3.51, sp["fields"]
+assert sp["currency"]["code"] == "CHF", sp["currency"]
+fyb = server.parse_financials("Laporan 2025 2025 2025\nBerakhir April 1, 2024\nTotal aset 1000000\n")
+assert fyb["period"]["year"] == 2025, fyb["period"]
 
 
 def make_pdf(lines):

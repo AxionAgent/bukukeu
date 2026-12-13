@@ -28,16 +28,16 @@ VERSION = _load_version()
 
 # label regex (EN + ID/IDX) -> field; ordered specific-first per field below
 FIELDS = {
-    "revenue": r"(pendapatan\s+usaha\s+bersih|pendapatan\s+bersih|penjualan\s+bersih|total\s+pendapatan|pendapatan\s+usaha|total\s+(net\s+)?sales|net\s+sales|revenues?|total\s+revenue)",
+    "revenue": r"(pendapatan\s+usaha\s+bersih|pendapatan\s+bersih|penjualan\s+bersih|total\s+pendapatan|pendapatan\s+usaha|total\s+(net\s+)?sales|net\s+sales|revenues?|total\s+revenue|\bsales\b)",
     "gross_profit": r"(laba\s+kotor|gross\s+profit)",
-    "operating_income": r"(laba\s+usaha|laba\s+operasi|operating\s+(income|profit))",
+    "operating_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?(?:usaha|operasi|operasional)|operating\s+(income|profit))",
     "ebitda": r"\bebitda\b",
-    "net_income": r"(laba\s+bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
+    "net_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
     "total_assets": r"(total\s+aset(?!\s+(?:lancar|tidak\s+lancar))|jumlah\s+aset(?!\s+(?:lancar|tidak\s+lancar))|total\s+assets(?!\s+(?:current|non[-\s]?current)))",
     "total_liabilities": r"(total\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|jumlah\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|total\s+liabilities(?!\s+(?:current|non[-\s]?current|and\s+equity)))",
-    "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?\s+equity|total\s+shareholders?\s+deficit)",
-    "cash": r"(kas\s+dan\s+setara\s+kas|kas\s+dan\s+bank|cash\s+and\s+cash\s+equivalents|cash\s+on\s+hand\s+and\s+cash\s+in\s+banks?)",
-    "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|basic\s+eps|diluted\s+eps|\beps\b)",
+    "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?['’]?\s*equity|total\s+shareholders?['’]?\s*(?:equity|deficit))",
+    "cash": r"(kas\s+dan\s+setara\s+kas|kas\s+dan\s+bank|cash\s+and\s+cash\s+equivalents|cash\s+on\s+hand\s+and\s+cash\s+in\s+banks?|\bkas\b)",
+    "eps": r"(laba\s+(bersih\s+)?per\s+saham\s+(dasar|dilusian)|laba\s+per\s+saham|earnings\s+per\s+share|net income per share|basic\s+eps|diluted\s+eps|\beps\b)",
     # hierarchy components (extracted for derivation, reported under "components")
     "current_assets": r"(total\s+aset\s+lancar|jumlah\s+aset\s+lancar|total\s+current\s+assets)",
     "noncurrent_assets": r"(total\s+aset\s+tidak\s+lancar|total\s+non[-\s]?current\s+assets)",
@@ -47,16 +47,22 @@ FIELDS = {
 }
 # reject "other income" style lines for main fields
 SKIP_IF = {
-    "revenue": ("lain-lain", "other"),
+    "revenue": ("lain-lain", "other", "general and administrative", "of units"),
     "net_income": ("lain-lain", "other"),
     "gross_profit": ("lain-lain", "other"),
-    "cash": ("kenaikan", "awal tahun", "akhir tahun", "increase in", "beginning of", "at end of"),
+    "operating_income": ("underlying", "segment"),
+    "eps": ("underlying",),
+    "cash": ("kenaikan", "awal tahun", "akhir tahun", "increase in", "beginning of", "at end of", "fluktuasi"),
 }
 SCALE_PATTERNS = [
     (r"(dalam\s+triliunan|in\s+trillions)", 1e12, "trillions"),
     (r"(dalam\s+miliaran|in\s+billions)", 1e9, "billions"),
     (r"(dalam\s+jutaan|in\s+millions)", 1e6, "millions"),
     (r"(dalam\s+ribuan|in\s+thousands)", 1e3, "thousands"),
+    (r"(trillions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e12, "trillions"),
+    (r"(billions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e9, "billions"),
+    (r"(millions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e6, "millions"),
+    (r"(thousands?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e3, "thousands"),
 ]
 NUM_RE = re.compile(r"\(?-?\d[\d.,]*\d\)?|\(?-?\d\)?")
 
@@ -108,32 +114,51 @@ _MONTHS = {
 def detect_period(text, years):
     """Reporting period from first full date in the front matter (cover/statements)."""
     head = text[:20000]
+    found = None
     m = re.search(r"\b(\d{1,2})\s+([A-Za-z]{3,9})\.?\s+(20\d\d)\b", head)
     if m and m.group(2).lower() in _MONTHS:
-        return {"year": int(m.group(3)), "date": m.group(0)}
-    m = re.search(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(20\d\d)\b", head)
-    if m and m.group(1).lower() in _MONTHS:
-        return {"year": int(m.group(3)), "date": m.group(0)}
+        found = {"year": int(m.group(3)), "date": m.group(0)}
+    else:
+        m = re.search(r"\b([A-Za-z]{3,9})\.?\s+(\d{1,2}),?\s+(20\d\d)\b", head)
+        if m and m.group(1).lower() in _MONTHS:
+            found = {"year": int(m.group(3)), "date": m.group(0)}
+    counts = {}
+    for y in re.findall(r"\b(20\d\d)\b", text[:8000]):
+        counts[int(y)] = counts.get(int(y), 0) + 1
+    if counts:
+        best, bestn = max(counts.items(), key=lambda kv: (kv[1], kv[0]))
+        # stray first date (Toyota message "April 1, 2024" while cover years are 2025)
+        if found and best != found["year"] and bestn >= 2 and counts.get(found["year"], 0) < bestn:
+            return {"year": best, "date": None}
+        if not found:
+            return {"year": best, "date": None}
+    if found:
+        return found
     return {"year": years[0] if years else None, "date": None}
 
 
 def amounts_in_line(line):
-    """Orderedamount-column values: thousand-grouped (9.999.999 / 1,234,567) or plain >=6-digit ints.
+    """Ordered amount-column values: thousand-grouped (9.999.999 / 1,234,567 / 91 354) or plain >=6-digit ints.
     Excludes years, page/note refs (5,31,32), decimals like EPS 0.86."""
-    out = []
+    tagged, spans = [], []
+    for m in re.finditer(r"(?<![\d.,])\(?-?\d{1,3}(?: \d{3})+(?:[.,]\d{1,2})?\)?(?!\d)", line):
+        spans.append(m.span())
+        tagged.append((m.start(), parse_number(m.group().replace(" ", ""))))
     for m in NUM_RE.finditer(line):
+        if any(s <= m.start() < e for s, e in spans):
+            continue
         raw = m.group()
         t = raw.strip("()")
         if re.fullmatch(r"(19|20)\d\d", t):
             continue
         if re.fullmatch(r"\d{1,3}([.,]\d{3})+([.,]\d{1,2})?", t) or (t.isdigit() and len(t) >= 6):
-            out.append(parse_number(raw))
-    return out
+            tagged.append((m.start(), parse_number(raw)))
+    return [v for _, v in sorted(tagged)]
 
 
 STATEMENT_HEADINGS = [
     ("balance", r"(laporan\s+posisi\s+keuangan|statement\s+of\s+financial\s+position|balance\s+sheets?)"),
-    ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income|operations)|income\s+statement)"),
+    ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income|operations)|statements?\s+of\s+(income|laba rugi)|income\s+statement)"),
     ("cashflow", r"(laporan\s+arus\s+kas|statement\s+of\s+cash\s+flows?)"),
     ("changes", r"(laporan\s+perubahan\s+ekuitas|statement\s+of\s+changes\s+in\s+(equity|shareholders?\s+equity)|statements?\s+of\s+shareholders?\s+equity)"),
 ]
@@ -147,10 +172,10 @@ FIELD_REGION = {
 CANONICAL = {
     "total_assets": {"total aset", "jumlah aset", "total assets"},
     "total_liabilities": {"total liabilitas", "jumlah liabilitas", "total liabilities"},
-    "equity": {"total ekuitas", "jumlah ekuitas", "total equity"},
-    "cash": {"kas dan setara kas", "kas dan bank", "cash and cash equivalents", "cash on hand and cash in banks"},
+    "equity": {"total ekuitas", "jumlah ekuitas", "total equity", "total shareholders' equity", "total shareholders’ equity"},
+    "cash": {"kas dan setara kas", "kas dan bank", "cash and cash equivalents", "cash on hand and cash in banks", "kas"},
 }
-_PROSE_WORDS = ("merupakan", "menunjukkan", "adalah", "dibagi", "persentase", "represents", "defined as")
+_PROSE_WORDS = ("merupakan", "menunjukkan", "adalah", "dibagi", "persentase", "sebesar", "represents", "defined as")
 
 
 def statement_regions(lines):
@@ -201,10 +226,28 @@ def _level(field, low):
 
 
 def detect_scale(text):
-    low = text.lower()[:8000]
+    low = text[:30000].lower()  # expanded from 8000 to cover full front matter
     for pattern, mult, name in SCALE_PATTERNS:
         if re.search(pattern, low):
             return mult, name
+    # ponytail: scale phrase often sits on/next line after a statement heading deep in doc (NVDA)
+    lines = text.splitlines()
+    head_rx = [re.compile(p, re.I) for _, p in STATEMENT_HEADINGS] + [re.compile(r"key figures", re.I)]
+    for i, ln in enumerate(lines[:6000]):
+        if any(rx.search(ln) for rx in head_rx):
+            near = "\n".join(lines[i:i + 4]).lower()
+            for pattern, mult, name in SCALE_PATTERNS:
+                if re.search(pattern, near):
+                    return mult, name
+    # bare "(Billions of yen)" / "in millions of CHF" anywhere; most-frequent wins (Toyota prose mentions trillions rarely)
+    whole = text.lower()
+    best = None
+    for pattern, mult, name in SCALE_PATTERNS[4:]:
+        ms = list(re.finditer(pattern, whole))
+        if ms and (best is None or len(ms) > best[0]):
+            best = (len(ms), mult, name)
+    if best:
+        return best[1], best[2]
     return 1.0, "units"
 
 # code -> (name, symbol, pattern); specific dollar currencies checked before USD
@@ -215,12 +258,13 @@ CURRENCIES = {
     "AUD": ("Australian Dollar", "A$", r"\bAUD\b|(?<![A-Za-z])A\$|Australian\s+Dollars?"),
     "USD": ("US Dollar", "$", r"\bUSD\b|(?<![A-Za-z])US\$|\bUS\s+Dollars?\b|\bDolar\s+AS\b"),
     "EUR": ("Euro", "€", r"\bEUR\b|\bEuros?\b|€"),
+    "CHF": ("Swiss Franc", "CHF", r"\bCHF\b|Swiss\s+Francs?"),
     "GBP": ("Pound Sterling", "£", r"\bGBP\b|Poundsterling|Pound\s+Sterling|£"),
     "JPY": ("Japanese Yen", "¥", r"\bJPY\b|\bYen\b|¥"),
     "CNY": ("Chinese Yuan", "CNY", r"\bCNY\b|\bYuan\b"),
     "MYR": ("Malaysian Ringgit", "RM", r"\bMYR\b|\bRinggit\b|(?<![A-Za-z])RM(?=\s?\d)"),
 }
-_CURRENCY_ORDER = ["IDR", "SGD", "HKD", "AUD", "USD", "EUR", "GBP", "JPY", "CNY", "MYR"]
+_CURRENCY_ORDER = ["IDR", "SGD", "HKD", "AUD", "CHF", "USD", "EUR", "GBP", "JPY", "CNY", "MYR"]
 _WEAK_USD = re.compile(r"(?<![A-Za-z])\$(?=\s?\d)|\bDollars?\b|\bDolar\b")
 
 
@@ -251,27 +295,33 @@ def currency_in_line(line):
 
 def detect_currency(text):
     head = text[:30000]
+    wide = text  # explicit phrases are low-FP; scan whole doc (Toyota FS phrases sit >200k in)
     # 1) explicit presentation/functional currency statement wins over mere mentions
-    m = re.search(r"(?:mata uang (?:penyajian|fungsional|pelaporan)|(?:presentation|functional|reporting) currency)\s*[:=\-]?\s*([^\n,;]{2,40})", head, re.I)
+    m = re.search(r"(?:mata uang (?:penyajian|fungsional|pelaporan)|(?:presentation|functional|reporting) currency)\s*[:=\-]?\s*([^\n,;]{2,40})", wide, re.I)
     if m:
         code = _code_from_token(m.group(1))
         if code:
             return _currency_obj(code, "high", "presentation currency phrase", [m.group(0).strip()[:180]])
     # 2) scale/presentation phrase: "disajikan dalam jutaan Rupiah" / "expressed in millions of US dollars"
-    m = re.search(r"(?:disajikan|dinyatakan|disusun|expressed|presented|stated)[^\n.]{0,100}?(?:dalam|in)\s+(?:jutaan|ribuan|miliaran|triliunan|millions?|thousands?|billions?|trillions?)?\s*(?:of\s+)?([A-Za-z$€£¥]{2,40}(?:\s+[A-Za-z]{1,20}){0,2})", head, re.I)
+    m = re.search(r"(?:disajikan|dinyatakan|disusun|expressed|presented|stated)[^\n.]{0,100}?(?:dalam|in)\s+(?:jutaan|ribuan|miliaran|triliunan|millions?|thousands?|billions?|trillions?)?\s*(?:of\s+)?([A-Za-z$€£¥]{2,40}(?:\s+[A-Za-z]{1,20}){0,2})", wide, re.I)
     if m:
         code = _code_from_token(m.group(1))
         if code:
             return _currency_obj(code, "high", "scale/presentation phrase", [m.group(0).strip()[:180]])
     # 3) voting over currency mentions; tie -> unknown (never guess)
-    scores = {}
-    for code, (_, _, pat) in CURRENCIES.items():
-        n = len(re.findall(pat, head, re.I))
-        if n:
-            scores[code] = float(n)
-    weak = len(_WEAK_USD.findall(head))
-    if weak:
-        scores["USD"] = scores.get("USD", 0) + weak * 0.5
+    def _vote(src):
+        sc = {}
+        for code, (_, _, pat) in CURRENCIES.items():
+            n = len(re.findall(pat, src, re.I))
+            if n:
+                sc[code] = float(n)
+        weak = len(_WEAK_USD.findall(src))
+        if weak:
+            sc["USD"] = sc.get("USD", 0) + weak * 0.5
+        return sc
+    scores = _vote(head)
+    if not scores:
+        scores, head = _vote(wide), wide
     if not scores:
         return _currency_obj(None, "none", "not detected", [])
     ranked = sorted(scores.items(), key=lambda kv: -kv[1])
@@ -287,12 +337,12 @@ def detect_currency(text):
     return _currency_obj(top_code, confidence, "document voting", evidence)
 
 
-_PERIOD_PHRASES = (("enam bulan", 6), ("six-month", 6), ("six month", 6), ("6 bulan", 6),
+_PERIOD_PHRASES = (("bulanan", 1), ("enam bulan", 6), ("six-month", 6), ("six month", 6), ("6 bulan", 6),
                    ("tiga bulan", 3), ("three-month", 3), ("three month", 3), ("3 bulan", 3),
                    ("sembilan bulan", 9), ("nine-month", 9), ("9 bulan", 9),
                    ("dua belas bulan", 12), ("twelve-month", 12), ("12 bulan", 12),
                    ("satu tahun", 12), ("tahun yang berakhir", 12),
-                   ("for the year ended", 12), ("year ended", 12))
+                   ("for the year ended", 12), ("year ended", 12), ("fiscal year", 12))
 
 
 def detect_period_months(text):
@@ -317,6 +367,16 @@ def parse_financials(text):
     period = detect_period(text, years)
     period["months"] = detect_period_months(text)
     region_of, columns = statement_regions(lines)
+    year_header = {}
+    for _i, _l in enumerate(lines):
+        _ys = [int(y) for y in re.findall(r"\b(20\d\d)\b", _l)]
+        if len(_ys) >= 2 and re.fullmatch(r"[\d\s]+", _l.strip()):
+            year_header[_i] = _ys
+    def _hdr_at(eff_idx):
+        for _j in range(eff_idx, max(-1, eff_idx - 31), -1):
+            if _j in year_header:
+                return year_header[_j]
+        return None
     for field, pattern in FIELDS.items():
         rx = re.compile(pattern, re.I)
         home = FIELD_REGION.get(field)
@@ -330,33 +390,70 @@ def parse_financials(text):
             region = region_of[idx]
             col_years = columns.get(region) if region else None
             amounts = amounts_in_line(line)
+            eff_idx = idx
+            if not amounts and field not in ("ebitda", "eps"):  # label split from amounts (Toyota/Nestlé wrapped labels); EPS is decimal-only
+                for _k in range(1, 4):
+                    if idx + _k < len(lines) and amounts_in_line(lines[idx + _k]):
+                        amounts, eff_idx = amounts_in_line(lines[idx + _k]), idx + _k
+                        break
+                if not amounts:  # layout puts amounts above the wrapped label (Toyota equity)
+                    for _k in range(1, 4):
+                        if idx - _k >= 0 and amounts_in_line(lines[idx - _k]):
+                            amounts, eff_idx = amounts_in_line(lines[idx - _k]), idx - _k
+                            break
+            hdr = _hdr_at(eff_idx) if not col_years else None
             value, col_year, prior = None, None, None
+            pct_src = False
             if amounts:
                 if col_years and period["year"] in col_years and col_years.index(period["year"]) < len(amounts):
                     ci = col_years.index(period["year"])
-                    value = amounts[ci]
-                    col_year = period["year"]
+                    value, col_year = amounts[ci], period["year"]
                     others = [j for j in range(len(col_years)) if j != ci and j < len(amounts)]
                     if others:
                         prev = period["year"] - 1
                         prior = amounts[col_years.index(prev)] if prev in col_years and col_years.index(prev) < len(amounts) else amounts[others[0]]
+                elif hdr and period["year"] in hdr and hdr.index(period["year"]) < len(amounts):
+                    ci = hdr.index(period["year"])
+                    value, col_year = amounts[ci], period["year"]
+                    if ci > 0:
+                        prior = amounts[ci - 1]
+                elif hdr and len(hdr) >= 4 and len(amounts) >= len(hdr):
+                    value, prior = amounts[-1], amounts[-2]
+                elif len(amounts) >= 4:  # multi-year highlight table, no year header captured
+                    value, prior = amounts[-1], amounts[-2]
                 else:
                     value = amounts[0]
             else:
-                value = first_value_in_line(line)
-                if value is None and idx + 1 < len(lines) and field != "ebitda":  # prose EBITDA mentions carry no same-line value
-                    value = first_value_in_line(lines[idx + 1])
+                toks = [parse_number(m.group()) for m in NUM_RE.finditer(line) if not re.fullmatch(r"(19|20)\d\d", m.group().strip("()"))]
+                if hdr and period["year"] in hdr and len(toks) >= len(hdr):
+                    value = toks[hdr.index(period["year"])]
+                    col_year = period["year"]
+                elif hdr and len(hdr) >= 4 and len(toks) >= len(hdr):
+                    value = toks[-1]
+                    col_year = period["year"]
+                else:
+                    value = first_value_in_line(line)
+                    if value is None and idx + 1 < len(lines) and field != "ebitda":
+                        value = first_value_in_line(lines[idx + 1])
+                        if "%" in lines[idx + 1]:
+                            pct_src = True
             if value is None:
                 continue
             score = 0
             if region is not None and home is not None:
                 score += 50 if region == home else -40
+            if amounts:
+                score += 20  # grouped-amount table row beats %-table/prose decimal lines (NVDA MD&A)
+            if col_year:
+                score += 10  # period-column pick from a year header beats headerless tables
             if field == "total_assets" and (("lancar" in low and "tidak lancar" not in low) or "non-current" in low or "noncurrent" in low or re.search(r"\bcurrent\b", low)):
                 score -= 70  # component subtotal, not grand total
             if field == "total_liabilities" and re.search(r"jangka\s+(pendek|panjang)|\bcurrent\b|non[-\s]?current", low):
                 score -= 70
             if field == "equity" and ("diatribusikan" in low or "attributable" in low):
                 score -= 80  # attributable-to-parent subtotal; total incl. NCI wins
+            if field == "eps" and pct_src:
+                score -= 40  # value is a % change (Nestlé margin chart), not per-share amount
             label = _label_before(line)
             if label in CANONICAL.get(field, ()):
                 score += 40
@@ -364,6 +461,10 @@ def parse_financials(text):
                 score -= 40  # prose sentence, not a table row
             if not label:
                 score -= 40  # note-number header / amounts-only line, not a labelled row
+            if len(label) > 60:
+                score -= 40  # prose sentence; statement labels are short (NVDA H20, BCA MD&A)
+            if field == "cash" and value < 0:
+                score -= 70  # cash balance cannot be negative; fragments skip this
             if best is None or score > best[0]:
                 best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year}, prior)
         if best is not None:
@@ -376,6 +477,24 @@ def parse_financials(text):
             line_currency = currency_in_line(line)
             if line_currency:
                 field_currency[field] = line_currency
+    if "eps" not in fields:  # "Net income per share:" heading, values on Basic/Diluted sublines (NVDA)
+        for _i, _ln in enumerate(lines):
+            if not re.search(r"net income per share", _ln, re.I):
+                continue
+            for _want in ("diluted", "basic"):
+                _hit = None
+                for _c in range(_i, min(_i + 5, len(lines))):
+                    if re.search(r"\b" + _want + r"\b", lines[_c], re.I):
+                        _toks = [parse_number(_m.group()) for _m in NUM_RE.finditer(lines[_c]) if not re.fullmatch(r"(19|20)\d\d", _m.group().strip("()"))]
+                        if _toks:
+                            _hit = _toks[0]
+                            break
+                if _hit is not None:
+                    fields["eps"] = _hit
+                    evidence["eps"] = lines[_i].strip()[:200]
+                    break
+            if "eps" in fields:
+                break
     # hierarchy derivation: parent = sum of children when grand total line is absent
     for parent, a, b in (("total_assets", "current_assets", "noncurrent_assets"),
                          ("total_liabilities", "current_liabilities", "noncurrent_liabilities")):
@@ -504,17 +623,37 @@ def llm_summary(parsed, metrics, excerpt):
 
 
 def extract_pdf_text(data):
+    def _pdftotext():
+        proc = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data, capture_output=True, timeout=60)
+        if proc.returncode != 0:
+            return None
+        return proc.stdout.decode("utf-8", "replace")
+
     try:
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
         pages = [(p.extract_text() or "") for p in reader.pages]
-        return "\n".join(pages), len(pages)
+        text = "\n".join(pages)
     except Exception:
-        # fallback: native pdftotext if present
-        proc = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data, capture_output=True, timeout=60)
-        if proc.returncode != 0:
+        layout = _pdftotext()
+        if layout is None:
             raise ValueError("Could not read PDF (corrupt or unsupported?)")
-        return proc.stdout.decode("utf-8", "replace"), 0
+        return layout, 0
+    # ponytail: pypdf splits label/amount columns into blocks on some bank PDFs (Mandiri IR);
+    # symptom = long runs of amounts-only lines -> prefer -layout pairing. Upgrade: layout-aware table parse.
+    _amt_only = re.compile(r"^[\d.(),\-–—\s/]+$")
+    _run = _best = 0
+    for _ln in text.splitlines():
+        if _ln.strip() and any(c.isdigit() for c in _ln) and _amt_only.match(_ln.strip()):
+            _run += 1
+            _best = max(_best, _run)
+        elif _ln.strip():
+            _run = 0
+    if _best >= 12:
+        layout = _pdftotext()
+        if layout and len(layout) > len(text) * 0.5:
+            return layout, len(pages)
+    return text, len(pages)
 
 
 def parse_multipart(content_type, body):

@@ -7,6 +7,16 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+## [0.4.0] - 2026-12-13
+
+### Added
+
+- Golden-set corpus expanded to 6 reports (BCA FY2025, NVDA FY2026, Toyota Integrated 2025, Nestle Annual Review 2025, Mandiri IR Jul 2026) with hand-verified expected.json pairs; all 6 PASS including TOSK.
+
+### Fixed
+
+- Parser: space-grouped thousands boundary guards; amounts/column-year scoring bonuses; bare Sales revenue label; sebesar prose penalty; detect_scale bare fallback by frequency; detect_period most-frequent-year override; lookbehind amounts for trailing labels; EPS %-source penalty; revenue SG&A/of-units skips; operating-income segment skip; full-text currency phrases (JPY); fiscal year months phrase; layout extraction for column-split PDFs; CHF currency; shareholde rs equity apostrophe variants.
+
 ## [0.3.1] - 2026-12-13
 
 ### Added
@@ -127,7 +137,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.3.1...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.4.0...HEAD
+[0.4.0]: https://example.invalid/lapkeu/compare/v0.3.1...v0.4.0
 [0.3.1]: https://example.invalid/lapkeu/compare/v0.3.0...v0.3.1
 [0.3.0]: https://example.invalid/lapkeu/compare/v0.2.1...v0.3.0
 [0.2.1]: https://example.invalid/lapkeu/compare/v0.2.0...v0.2.1

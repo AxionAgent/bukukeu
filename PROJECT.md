@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.3.1** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V0.4.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
@@ -36,6 +36,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   `roa_period`/`roe_period`/`asset_turnover_period` + `comparatives` output.
 - [x] **0.3.1** — Golden-set eval harness (`eval_reports.py` + `corpus/` pairs):
   field/currency/period/metrics accuracy vs hand-checked ground truth.
+- [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 
 ## Roadmap (backlog, unordered)
 
