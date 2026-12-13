@@ -76,8 +76,23 @@ assert _bm["gross_margin"] == 0.8562, _bm
 # non-bank doc: main-loop revenue wins, bank patterns ignored
 pbn = server.parse_financials("PT Contoh\n(disajikan dalam jutaan Rupiah)\nPendapatan usaha 1.000\nPendapatan Bunga 5\n")
 assert pbn["fields"]["revenue"] == 1.0e9, pbn["fields"]
-assert server.VERSION == "0.7.0", server.VERSION
-assert "V0.7.0" in open("index.html").read()
+# audit A3: bare scale words without -an suffix; statement-header scale beats prose
+assert server.detect_scale("(disajikan dalam juta Rupiah)") == (1e6, "millions")
+assert server.detect_scale("(disajikan dalam miliar Rupiah)") == (1e9, "billions")
+assert server.detect_scale("(disajikan dalam ribu Rupiah)") == (1e3, "thousands")
+assert server.detect_scale("(disajikan dalam triliun Rupiah)") == (1e12, "trillions")
+assert server.detect_scale("Revenue measured in trillions of dollars overall.\nIncome statement\n(in millions)\nRevenue 5\n") == (1e6, "millions")
+# audit A4: net loss labels; parenthesized amounts are negative
+assert server.parse_financials("Report 2024\nRugi bersih (200.000)\n")["fields"]["net_income"] == -200000.0
+assert server.parse_financials("Report 2024\nNet loss (200,000)\n")["fields"]["net_income"] == -200000.0
+assert server.parse_financials("Report 2024\nRugi tahun berjalan (50.000)\n")["fields"]["net_income"] == -50000.0
+# audit A5: bare "bulanan" word is not a 1-month period
+assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is None
+assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
+assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
+assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
+assert server.VERSION == "0.7.1", server.VERSION
+assert "V0.7.1" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -320,6 +335,14 @@ try:
     assert os.path.exists(os.path.join(_updir, result["stored_as"])), result["stored_as"]
     assert result["content_fingerprint"] and result["content_fingerprint"] == _arch1["content_fingerprint"], result
     assert result["metrics"]["period_months"] == 12, result["metrics"]
+    # audit A1: negative / non-numeric Content-Length rejected without reading body
+    import socket as _sock
+    for _cl in ("-1", "abc"):
+        with _sock.create_connection(("127.0.0.1", port), timeout=10) as _s:
+            _s.sendall(f"POST /api/upload HTTP/1.1\r\nHost: x\r\nContent-Type: multipart/form-data; boundary=x\r\nContent-Length: {_cl}\r\nConnection: close\r\n\r\n".encode())
+            _s.shutdown(_sock.SHUT_WR)
+            _resp = _s.recv(4096).decode("latin1")
+        assert " 400 " in _resp.splitlines()[0], _resp[:200]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
 finally:
     srv.shutdown()

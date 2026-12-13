@@ -40,6 +40,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
 - [x] **0.7.0** — Bank-format fallback: `Pendapatan Bunga` → revenue, `Pendapatan (Beban) Bunga Bersih` → gross_profit when sales/COGS labels absent (monthly publications); EPS stays absent (no per-share line).
+- [x] **0.7.1** — Audit Stage A: Content-Length rejection + handler timeout; scale ±`-an` + header-priority; net-loss labels; heading-anchored `bulanan`; frontend upload lock / stale-clear / evidence / privacy notice. (Localhost bind deferred by decision.)
 
 ## Roadmap (backlog, unordered)
 

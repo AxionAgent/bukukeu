@@ -35,7 +35,7 @@ FIELDS = {
     "gross_profit": r"(laba\s+kotor|gross\s+profit)",
     "operating_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?(?:usaha|operasi|operasional)|operating\s+(income|profit))",
     "ebitda": r"\bebitda\b",
-    "net_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?bersih|laba\s+tahun\s+berjalan|net\s+(income|profit|earnings)|profit\s+for\s+the\s+year)",
+    "net_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?bersih|laba\s+tahun\s+berjalan|rugi\s+(?:bersih|tahun\s+berjalan)|net\s+(income|profit|earnings|loss)|profit\s+for\s+the\s+year)",
     "total_assets": r"(total\s+aset(?!\s+(?:lancar|tidak\s+lancar))|jumlah\s+aset(?!\s+(?:lancar|tidak\s+lancar))|total\s+assets(?!\s+(?:current|non[-\s]?current)))",
     "total_liabilities": r"(total\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|jumlah\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|total\s+liabilities(?!\s+(?:current|non[-\s]?current|and\s+equity)))",
     "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?['’]?\s*equity|total\s+shareholders?['’]?\s*(?:equity|deficit))",
@@ -58,10 +58,10 @@ SKIP_IF = {
     "cash": ("kenaikan", "awal tahun", "akhir tahun", "increase in", "beginning of", "at end of", "fluktuasi"),
 }
 SCALE_PATTERNS = [
-    (r"(dalam\s+triliunan|in\s+trillions)", 1e12, "trillions"),
-    (r"(dalam\s+miliaran|in\s+billions)", 1e9, "billions"),
-    (r"(dalam\s+jutaan|in\s+millions)", 1e6, "millions"),
-    (r"(dalam\s+ribuan|in\s+thousands)", 1e3, "thousands"),
+    (r"(dalam\s+triliun(?:an)?(?:\s+rupiah)?|in\s+trillions)", 1e12, "trillions"),
+    (r"(dalam\s+miliar(?:an)?(?:\s+rupiah)?|in\s+billions)", 1e9, "billions"),
+    (r"(dalam\s+juta(?:an)?(?:\s+rupiah)?|in\s+millions)", 1e6, "millions"),
+    (r"(dalam\s+ribu(?:an)?(?:\s+rupiah)?|in\s+thousands)", 1e3, "thousands"),
     (r"(trillions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e12, "trillions"),
     (r"(billions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e9, "billions"),
     (r"(millions?\s+(?:of\s+)?(?:yen|rupiah|dollars?|usd|eur|chf|sgd|hkd|aud|rm)\b)", 1e6, "millions"),
@@ -229,11 +229,7 @@ def _level(field, low):
 
 
 def detect_scale(text):
-    low = text[:30000].lower()  # expanded from 8000 to cover full front matter
-    for pattern, mult, name in SCALE_PATTERNS:
-        if re.search(pattern, low):
-            return mult, name
-    # ponytail: scale phrase often sits on/next line after a statement heading deep in doc (NVDA)
+    # statement-header scale wins over prose mentions elsewhere (audit: "in trillions" prose vs table "in millions")
     lines = text.splitlines()
     head_rx = [re.compile(p, re.I) for _, p in STATEMENT_HEADINGS] + [re.compile(r"key figures", re.I)]
     for i, ln in enumerate(lines[:6000]):
@@ -242,7 +238,11 @@ def detect_scale(text):
             for pattern, mult, name in SCALE_PATTERNS:
                 if re.search(pattern, near):
                     return mult, name
-    # bare "(Billions of yen)" / "in millions of CHF" anywhere; most-frequent wins (Toyota prose mentions trillions rarely)
+    low = text[:30000].lower()  # expanded from 8000 to cover full front matter
+    for pattern, mult, name in SCALE_PATTERNS:
+        if re.search(pattern, low):
+            return mult, name
+    # ponytail: bare scale anywhere below; most-frequent wins (Toyota prose mentions trillions rarely)
     whole = text.lower()
     best = None
     for pattern, mult, name in SCALE_PATTERNS[4:]:
@@ -340,7 +340,7 @@ def detect_currency(text):
     return _currency_obj(top_code, confidence, "document voting", evidence)
 
 
-_PERIOD_PHRASES = (("bulanan", 1), ("enam bulan", 6), ("six-month", 6), ("six month", 6), ("6 bulan", 6),
+_PERIOD_PHRASES = (("periode satu bulan", 1), ("month ended", 1), ("one-month", 1), ("1 bulan", 1), ("enam bulan", 6), ("six-month", 6), ("six month", 6), ("6 bulan", 6),
                    ("tiga bulan", 3), ("three-month", 3), ("three month", 3), ("3 bulan", 3),
                    ("sembilan bulan", 9), ("nine-month", 9), ("9 bulan", 9),
                    ("dua belas bulan", 12), ("twelve-month", 12), ("12 bulan", 12),
@@ -358,6 +358,14 @@ def detect_period_months(text):
     m = re.search(r"\b(\d{1,2})\s*-\s*months?\b", head)
     if m and 1 <= int(m.group(1)) <= 12 and (best is None or m.start() < best[0]):
         best = (m.start(), int(m.group(1)))
+    # bare "bulanan" counts only on a statement-heading line (e.g. "NERACA BULANAN"), not prose like "gaji bulanan"
+    off = 0
+    for ln in head.splitlines():
+        if "bulanan" in ln and any(k in ln for k in ("laporan", "neraca", "statement", "laba rugi", "posisi keuangan")):
+            if best is None or off < best[0]:
+                best = (off, 1)
+            break
+        off += len(ln) + 1
     return best[1] if best else None
 
 def parse_financials(text):
@@ -848,6 +856,7 @@ def parse_multipart(content_type, body):
 
 
 class Handler(BaseHTTPRequestHandler):
+    timeout = 30  # slow-client guard
     def log_message(self, fmt_, *args):
         pass
 
@@ -878,10 +887,15 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if self.path != "/api/upload":
             return self._json(404, {"error": "not found"})
-        length = int(self.headers.get("Content-Length") or 0)
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError:
+            return self._json(400, {"error": "Invalid Content-Length"})
+        if length <= 0:
+            return self._json(400, {"error": "Empty request"})
         if length > MAX_BYTES + 1024 * 1024:
             return self._json(413, {"error": "File too large. Max 25MB"})
-        body = self.rfile.read(length) if length else b""
+        body = self.rfile.read(length)
         filename, data = parse_multipart(self.headers.get("Content-Type", ""), body)
         if not data:
             return self._json(400, {"error": "Field 'pdf' is required"})

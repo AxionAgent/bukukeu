@@ -7,6 +7,19 @@ PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
+
+## [0.7.1] - 2026-12-13
+
+### Security
+
+- Invalid/negative `Content-Length` rejected with 400 before body read (negative length previously read unbounded); `Handler.timeout = 30` slow-client guard.
+
+### Fixed
+
+- Scale words `juta/miliar/ribu/triliun` accepted with or without `-an` suffix (was up to 1e6x too small on `(dalam juta Rupiah)`); statement-header scale now wins over prose mentions ("in trillions" prose vs "in millions" table).
+- Net-loss labels `rugi bersih`, `rugi tahun berjalan`, `net loss` recognized; parenthesized amounts negative.
+- Bare word `bulanan` no longer forces a 1-month period (prose like "gaji bulanan" annualized ratios x12); monthly period detected from `periode satu bulan` / `month ended` phrases or statement-heading lines (`NERACA BULANAN`).
+- Frontend: upload locked during request (double-upload prevented), stale results cleared on new file pick and on failure, backend `evidence` source lines rendered per field, privacy notice added (PDF stored on server; extracted figures + text excerpt may go to LLM provider, PDF itself not sent).
 ## [0.7.0] - 2026-12-13
 
 ### Added
@@ -156,7 +169,8 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 - Results panel: financials + ratios tables, evidence, excerpt.
 - Self-check `test_server.py` (number parsing, extraction, HTTP E2E).
 
-[Unreleased]: https://example.invalid/lapkeu/compare/v0.7.0...HEAD
+[Unreleased]: https://example.invalid/lapkeu/compare/v0.7.1...HEAD
+[0.7.1]: https://example.invalid/lapkeu/compare/v0.7.0...v0.7.1
 [0.7.0]: https://example.invalid/lapkeu/compare/v0.6.0...v0.7.0
 [0.6.0]: https://example.invalid/lapkeu/compare/v0.5.0...v0.6.0
 [0.5.0]: https://example.invalid/lapkeu/compare/v0.4.0...v0.5.0
