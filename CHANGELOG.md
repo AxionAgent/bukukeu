@@ -5,8 +5,15 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.9.0] - 2026-12-13
 
-## [Unreleased]
+### Changed (user decision: no opt-out during NLP training phase)
+- Storage consent removed: every accepted upload is archived (PDF + sidecar) — no `save_consent` checkbox/gate, no `LAPKEU_ARCHIVE` env. Privacy notice now states files are stored.
+- LLM summary opt-out removed: summary always attempted when `OPENAI_API_KEY` is set; `llm_summary` form field ignored.
+
+### Added
+- `DELETE /api/files/<stored_as>` removes stored PDF + sidecar JSON; unknown names and path traversal return 404.
+- Server request logging restored (silenced override removed); sidecar writes atomic (temp file + rename); `requirements.txt` pins `pypdf`.
 
 ## [0.8.0] - 2026-12-13
 

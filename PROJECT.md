@@ -30,12 +30,14 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
   totals (current+non-current, attributable+NCI); `period`/`field_meta`/
   `components` API output.
 - [x] **0.2.1** — Fix: upload API returns `period`/`field_meta`/`components`
-  (handler whitelist dropped them in 0.2.0).
+**Version 0.9.0** — Stage C round 1 (no opt-out during NLP training phase): both consent checkboxes/gates removed, uploads always archived, LLM summary always attempted when configured; `DELETE /api/files/<stored_as>` retention endpoint; request logging restored; atomic sidecar writes; pinned `requirements.txt`.
 - [x] **0.3.0** — Period-consistent ratios: prior-column comparatives
   captured (avg assets/equity), interim periods annualized (×12/months);
   `roa_period`/`roe_period`/`asset_turnover_period` + `comparatives` output.
 - [x] **0.3.1** — Golden-set eval harness (`eval_reports.py` + `corpus/` pairs):
   field/currency/period/metrics accuracy vs hand-checked ground truth.
+**0.9.0 (Stage C round 1)** — user decision: remove both checkboxes. Storage always on (PDF + sidecar per accepted upload, training corpus); LLM summary always attempted when `OPENAI_API_KEY` set. New `DELETE /api/files/<stored_as>` endpoint (basename-guarded, removes PDF + sidecar). `log_message` override removed (requests logged to server log). Sidecar written via tmp + `os.replace`. Deferred: subprocess parse isolation, LLM summary-number verification, module split, bind/auth (A2).
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.

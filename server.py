@@ -848,8 +848,10 @@ def archive_upload(data, filename, parsed, pages, verdict):
         "fields": parsed.get("fields"),
         "scan": verdict,
     }
-    with open(os.path.join(folder, stored_as[:-4] + ".json"), "w", encoding="utf-8") as fh:
+    _sidecar = os.path.join(folder, stored_as[:-4] + ".json")
+    with open(_sidecar + ".tmp", "w", encoding="utf-8") as fh:
         json.dump(meta, fh, indent=2, ensure_ascii=False)
+    os.replace(_sidecar + ".tmp", _sidecar)
     return {"stored_as": stored_as, "sha256": sha, "duplicate": False, "content_fingerprint": fp}
 
 
@@ -858,21 +860,14 @@ def parse_multipart(content_type, body):
         f"Content-Type: {content_type}\r\n\r\n".encode() + body,
         policy=email_default,
     )
-    filename, data, fields = None, None, {}
     for part in msg.iter_parts():
-        name = part.get_param("name", header="content-disposition")
-        if name == "pdf":
-            filename, data = part.get_filename() or "upload.pdf", part.get_payload(decode=True)
-        elif name:
-            payload = part.get_payload(decode=True)
-            fields[name] = payload.decode("utf-8", "replace") if payload else ""
-    return filename, data, fields
+        if part.get_param("name", header="content-disposition") == "pdf":
+            return part.get_filename() or "upload.pdf", part.get_payload(decode=True)
+    return None, None
 
 
 class Handler(BaseHTTPRequestHandler):
     timeout = 30  # slow-client guard
-    def log_message(self, fmt_, *args):
-        pass
 
     def _json(self, code, obj):
         body = json.dumps(obj).encode()
@@ -898,6 +893,21 @@ class Handler(BaseHTTPRequestHandler):
         else:
             self._json(404, {"error": "not found"})
 
+    def do_DELETE(self):
+        prefix = "/api/files/"
+        name = self.path[len(prefix):] if self.path.startswith(prefix) else ""
+        if not name.endswith(".pdf") or "/" in name or "\\" in name or ".." in name:
+            return self._json(404, {"error": "not found"})
+        folder = os.path.abspath(_upload_dir())
+        target = os.path.abspath(os.path.join(folder, name))
+        if os.path.dirname(target) != folder or not os.path.isfile(target):
+            return self._json(404, {"error": "not found"})
+        os.remove(target)
+        sidecar = target[:-4] + ".json"
+        if os.path.isfile(sidecar):
+            os.remove(sidecar)
+        return self._json(200, {"deleted": name})
+
     def do_POST(self):
         if self.path != "/api/upload":
             return self._json(404, {"error": "not found"})
@@ -910,7 +920,7 @@ class Handler(BaseHTTPRequestHandler):
         if length > MAX_BYTES + 1024 * 1024:
             return self._json(413, {"error": "File too large. Max 25MB"})
         body = self.rfile.read(length)
-        filename, data, form_fields = parse_multipart(self.headers.get("Content-Type", ""), body)
+        filename, data = parse_multipart(self.headers.get("Content-Type", ""), body)
         if not data:
             return self._json(400, {"error": "Field 'pdf' is required"})
         if not data[:5].startswith(b"%PDF-"):
@@ -922,9 +932,6 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(verdict["code"], {"error": verdict["error"], "filename": os.path.basename(filename), "scan": verdict["scan"], "active_content": verdict["active_content"]})
 
         def _try_archive(parsed_):
-            # storage opt-in (audit privacy): save only with consent checkbox or LAPKEU_ARCHIVE=1
-            if form_fields.get("save_consent") != "on" and os.environ.get("LAPKEU_ARCHIVE") != "1":
-                return {"stored_as": None, "sha256": hashlib.sha256(data).hexdigest(), "duplicate": False, "content_fingerprint": _content_fingerprint(parsed_)}
             try:
                 return archive_upload(data, filename, parsed_, pages, verdict)
             except Exception as e:
@@ -946,7 +953,7 @@ class Handler(BaseHTTPRequestHandler):
         metrics = compute_metrics(parsed["fields"], parsed.get("comparatives"), parsed["period"].get("months"))
         source, summary, llm_error = "nlp-template", template_summary(parsed, metrics), None
         try:
-            llm = llm_summary(parsed, metrics, text) if form_fields.get("llm_summary") in (None, "on") else None
+            llm = llm_summary(parsed, metrics, text)
             if llm:
                 source, summary = "llm:" + os.environ.get("OPENAI_MODEL", "gpt-4o-mini"), llm
         except Exception as e:

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.8.0 - Upload PDF Finance Report</title>
+<title>LapKeu V0.9.0 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -37,8 +37,6 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 #resultDiv pre{font-size:.7rem;color:var(--muted);background:#0f172a;padding:.75rem;border-radius:8px;overflow:auto;max-height:240px;white-space:pre-wrap}
 #resultDiv .meta{font-size:.75rem;color:var(--muted)}
 .privacy{margin-top:.75rem;font-size:.75rem;color:var(--muted);line-height:1.5}
-.consent{display:flex;gap:.5rem;align-items:flex-start;margin-top:.5rem;font-size:.8rem;cursor:pointer}
-.consent input{margin-top:.15rem}
 #resultDiv td.evi{text-align:left;color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
 .drop-zone.locked{opacity:.55;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.drop-zone{transition:none}}
@@ -46,7 +44,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.8.0</h1>
+<h1>LapKeu V0.9.0</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone" role="button" aria-label="Upload PDF finance report" tabindex="0">
@@ -56,9 +54,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 <input type="file" name="pdf" id="fileInput" accept=".pdf,application/pdf" required aria-label="Choose PDF file">
 </div>
 <button type="submit" class="upload-btn" disabled id="uploadBtn">Upload PDF</button>
-<p class="privacy">Privacy: your PDF is analyzed on this server and is <strong>not saved</strong> unless you tick "Save a copy" below. If AI summary is ticked (and enabled on this server), the extracted figures and a text excerpt are sent to the AI provider; the PDF file itself is not sent.</p>
-<label class="consent"><input type="checkbox" name="save_consent" id="saveConsent"> Save a copy of my PDF on this server (helps improve extraction)</label>
-<label class="consent"><input type="checkbox" name="llm_summary" id="llmConsent" checked> Allow AI summary when enabled (sends extracted figures + text excerpt to the AI provider)</label>
+<p class="privacy">Privacy: your PDF is analyzed on this server and stored together with the figures extracted from it. If AI summary is enabled on this server, the extracted figures and a text excerpt are sent to the AI provider; the PDF file itself is not sent.</p>
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <section id="resultDiv" aria-label="Financial analysis results"></section>
 </form>

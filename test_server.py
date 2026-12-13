@@ -91,8 +91,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.8.0", server.VERSION
-assert "V0.8.0" in open("index.html").read()
+assert server.VERSION == "0.9.0", server.VERSION
+assert "V0.9.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -317,8 +317,8 @@ assert not _clam_verdict["ok"] and _clam_verdict["code"] == 502, _clam_verdict
 if os.path.exists("corpus/bca-2025.pdf"):
     assert server.validate_upload(open("corpus/bca-2025.pdf", "rb").read())["ok"]
 _mp_body = (b"--B\r\nContent-Disposition: form-data; name=\"save_consent\"\r\n\r\non\r\n--B\r\nContent-Disposition: form-data; name=\"llm_summary\"\r\n\r\noff\r\n--B\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"x.pdf\"\r\nContent-Type: application/pdf\r\n\r\n") + _sample_pdf + b"\r\n--B--\r\n"
-_mp_name, _mp_data, _mp_fields = server.parse_multipart("multipart/form-data; boundary=B", _mp_body)
-assert _mp_fields == {"save_consent": "on", "llm_summary": "off"} and _mp_data == _sample_pdf, _mp_fields
+_mp_name, _mp_data = server.parse_multipart("multipart/form-data; boundary=B", _mp_body)
+assert _mp_data == _sample_pdf and _mp_name == "x.pdf", _mp_name
 print("Upload archive OK:", _arch1["stored_as"], _js_verdict["error"][:60])
 
 
@@ -330,7 +330,6 @@ try:
     boundary = uuid.uuid4().hex
     pdf = make_pdf(SAMPLE.splitlines())
     body = (
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"save_consent\"\r\n\r\non\r\n"
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"sample.pdf\"\r\n"
         "Content-Type: application/pdf\r\n\r\n"
     ).encode() + pdf + f"\r\n--{boundary}--\r\n".encode()
@@ -358,13 +357,22 @@ try:
             _s.shutdown(_sock.SHUT_WR)
             _resp = _s.recv(4096).decode("latin1")
         assert " 400 " in _resp.splitlines()[0], _resp[:200]
-    # audit B1: no consent -> analyzed in memory, not stored; llm_summary=off accepted
-    _body2 = (f"--{boundary}\r\nContent-Disposition: form-data; name=\"llm_summary\"\r\n\r\noff\r\n" f"--{boundary}\r\nContent-Disposition: form-data; name=\"pdf\"; filename=\"sample.pdf\"\r\n" "Content-Type: application/pdf\r\n\r\n").encode() + pdf + f"\r\n--{boundary}--\r\n".encode()
-    _req2 = urllib.request.Request(f"http://127.0.0.1:{port}/api/upload", data=_body2, method="POST", headers={"Content-Type": f"multipart/form-data; boundary={boundary}"})
-    with urllib.request.urlopen(_req2, timeout=15) as _resp2:
-        _result2 = json.load(_resp2)
-    assert _result2["stored_as"] is None and _result2["sha256"] and _result2["fields"]["revenue"] == 1.234567e12 and _result2["summary_source"] == "nlp-template", _result2
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
+    _del_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/{result['stored_as']}", method="DELETE")
+    with urllib.request.urlopen(_del_req, timeout=15) as _del_resp:
+        assert json.load(_del_resp)["deleted"] == result["stored_as"]
+    assert not os.path.exists(os.path.join(_updir, result["stored_as"]))
+    try:
+        urllib.request.urlopen(_del_req, timeout=15)
+        raise AssertionError("second DELETE should 404")
+    except Exception as _e:
+        assert getattr(_e, "code", None) == 404, _e
+    _trav_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/../server.py", method="DELETE")
+    try:
+        urllib.request.urlopen(_trav_req, timeout=15)
+        raise AssertionError("traversal DELETE should 404")
+    except Exception as _e:
+        assert getattr(_e, "code", None) == 404, _e
 finally:
     srv.shutdown()
 

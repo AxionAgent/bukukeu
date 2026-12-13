@@ -4,7 +4,7 @@ Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
 optional LLM summary.
 
-Current version: **V0.8.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
+Current version: **V0.9.0** (see [CHANGELOG.md](CHANGELOG.md)). Versioning
 follows [Semantic Versioning](https://semver.org/): see
 [Versioning](#versioning).
 
@@ -30,7 +30,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V0.8.0", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V0.9.0", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -58,16 +58,16 @@ Errors: non-PDF → `400`, >25MB → `413`, no extractable text (scanned PDF) �
 
 Uploaded PDFs are validated (magic, 25MB + 500-page caps, fail-closed PDF
 object-tree scan rejecting `/JavaScript`/`/JS`/`/Launch`, unreadable or
-too-deep structures, ClamAV when installed — `error` status → 502) and,
-only with consent (browser `save_consent` checkbox or `LAPKEU_ARCHIVE=1`
-env), archived to `uploads/` (override with `UPLOAD_DIR`) for corpus/training
-use, renamed `{company}_{year}_{currency}_{timestamp}_{sha256-12}.pdf` with
+too-deep structures, ClamAV when installed — `error` status → 502) and
+archived to `uploads/` (override with `UPLOAD_DIR`) for corpus/training
+use — storage is always on. Files are renamed
+`{company}_{year}_{currency}_{timestamp}_{sha256-12}.pdf` with
 a sidecar `.json` (original name, sha256, pages, parsed fields, scan
-verdict). Without consent the PDF is analyzed in memory only (`stored_as:
-null`). Duplicates (same sha256) are not stored twice. Response adds
+verdict). Duplicates (same sha256) are not stored twice. Response adds
 `stored_as`, `sha256`, `duplicate`, `scan`, `content_fingerprint` (sha256 of
 company+period+currency+parsed fields; groups visually-different copies of
 same statement for dataset dedupe). Rejected files are never stored.
+`DELETE /api/files/<stored_as>` removes a stored PDF and its sidecar.
 `/EmbeddedFiles`/`/RichMedia`/`/XFA` are flagged in `active_content`, not
 rejected.
 Bank P&L reports without sales/COGS lines map interest income to revenue and net interest income to gross profit (fallback only).
@@ -78,6 +78,7 @@ Without a key, summaries come from a deterministic NLP template built only
 from extracted fields. With an OpenAI-compatible key, the LLM writes the
 summary using only the extracted JSON (failure falls back to the template,
 reported as `llm_error`):
+The `llm_summary` form field is ignored; there is no opt-out.
 
 ```sh
 OPENAI_API_KEY=… OPENAI_MODEL=gpt-4o-mini OPENAI_BASE_URL=https://api.openai.com/v1 PORT=3000 python3 server.py
