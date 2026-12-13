@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V0.10.0 - Upload PDF Finance Report</title>
+<title>LapKeu V0.11.0 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -40,11 +40,22 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 #resultDiv td.evi{text-align:left;color:var(--muted);font-size:.75rem;overflow-wrap:anywhere}
 .drop-zone.locked{opacity:.55;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.drop-zone{transition:none}}
+#resultDiv .field-input{min-height:44px;width:9rem;max-width:100%;background:#0f172a;color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:.35rem .5rem;text-align:right;font-variant-numeric:tabular-nums;font-size:.875rem}
+#resultDiv .field-input:focus{outline:2px solid var(--accent);outline-offset:1px}
+.badge{display:inline-block;font-size:.65rem;font-weight:600;padding:.1rem .45rem;border-radius:999px;margin-left:.4rem;vertical-align:middle}
+.badge-hi{background:#064e3b;color:#6ee7b7}.badge-med{background:#713f12;color:#fcd34d}.badge-lo{background:#7f1d1d;color:#fca5a5}
+.btn{min-height:44px;padding:.5rem 1rem;background:var(--bg-subtle);color:var(--fg);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.875rem}
+.btn:hover{border-color:var(--accent)}
+.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.page-btn{background:none;border:none;color:var(--accent);cursor:pointer;font-size:.75rem;min-height:44px;padding:0 .25rem;text-decoration:underline}
+#viewerDiv{margin-top:1rem}
+#viewerDiv iframe{width:100%;height:480px;border:1px solid var(--border);border-radius:8px;background:#fff}
+#resultDiv tr.evi-row{cursor:pointer}
 </style>
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V0.10.0</h1>
+<h1>LapKeu V0.11.0</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone">
@@ -57,12 +68,18 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 <p class="privacy">Privacy: your PDF is analyzed on this server and stored together with the figures extracted from it. If AI summary is enabled on this server, the extracted figures and a text excerpt are sent to the AI provider; the PDF file itself is not sent.</p>
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <section id="resultDiv" aria-label="Financial analysis results"></section>
+<section id="viewerDiv" hidden aria-label="Source PDF viewer">
+<h3>Source PDF</h3>
+<iframe id="pdfFrame" title="Source PDF page"></iframe>
+<button type="button" class="btn" id="viewerClose">Close viewer</button>
+</section>
 </form>
 </main>
 <script>
 'use strict';
-const dropZone=document.getElementById('dropZone'),fileInput=document.getElementById('fileInput'),uploadBtn=document.getElementById('uploadBtn'),status=document.getElementById('status'),dropText=document.getElementById('dropText'),dropHint=document.getElementById('dropHint'),form=document.getElementById('uploadForm'),resultDiv=document.getElementById('resultDiv');
-let uploading=false;const clearResult=()=>{resultDiv.replaceChildren();resultDiv.style.display='none';};
+const dropZone=document.getElementById('dropZone'),fileInput=document.getElementById('fileInput'),uploadBtn=document.getElementById('uploadBtn'),status=document.getElementById('status'),dropText=document.getElementById('dropText'),dropHint=document.getElementById('dropHint'),form=document.getElementById('uploadForm'),resultDiv=document.getElementById('resultDiv'),viewerDiv=document.getElementById('viewerDiv'),pdfFrame=document.getElementById('pdfFrame');
+let uploading=false,currentResult=null,prevResult=null;
+const clearResult=()=>{resultDiv.replaceChildren();resultDiv.style.display='none';viewerDiv.hidden=true;pdfFrame.removeAttribute('src');};
 fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.version){const h=document.querySelector('h1');if(h)h.textContent='LapKeu '+j.version;document.title='LapKeu '+j.version+' - Upload PDF Finance Report';}}).catch(()=>{});
 const preventDefaults=e=>{e.preventDefault();e.stopPropagation();};
 ['dragenter','dragover','dragleave','drop'].forEach(n=>dropZone.addEventListener(n,preventDefaults));
@@ -70,49 +87,127 @@ const preventDefaults=e=>{e.preventDefault();e.stopPropagation();};
 ['dragleave','drop'].forEach(n=>dropZone.addEventListener(n,()=>dropZone.classList.remove('dragover')));
 dropZone.addEventListener('drop',e=>handleFiles(e.dataTransfer.files));
 fileInput.addEventListener('change',e=>handleFiles(e.target.files));
+document.getElementById('viewerClose').addEventListener('click',()=>{viewerDiv.hidden=true;pdfFrame.removeAttribute('src');});
 const formatBytes=n=>n>=1048576?(n/1048576).toFixed(1)+' MB':Math.round(n/1024)+' KB';
 const showStatus=(msg,type='')=>{status.textContent=msg;status.className='status '+type;};
 const fmtMoney=n=>{if(n===null||n===undefined||Number.isNaN(n))return'n/a';const a=Math.abs(n);if(a>=1e12)return(n/1e12).toFixed(2)+'T';if(a>=1e9)return(n/1e9).toFixed(2)+'B';if(a>=1e6)return(n/1e6).toFixed(2)+'M';return n.toLocaleString('en-US',{maximumFractionDigits:2});};
 const fmtPct=v=>v===null||v===undefined?'n/a':(v*100).toFixed(1)+'%';
 const fmtX=v=>v===null||v===undefined?'n/a':v.toFixed(2)+'x';
+const FIELD_ROWS=[['Revenue','revenue'],['Net income','net_income'],['Gross profit','gross_profit'],['Operating income','operating_income'],['EBITDA','ebitda'],['Operating cash flow','operating_cash_flow'],['Investing cash flow','investing_cash_flow'],['Financing cash flow','financing_cash_flow'],['Total assets','total_assets'],['Total liabilities','total_liabilities'],['Equity','equity'],['Cash','cash'],['EPS','eps']];
+const COMP_ROWS=[['Current assets','current_assets'],['Noncurrent assets','noncurrent_assets'],['Current liabilities','current_liabilities'],['Noncurrent liabilities','noncurrent_liabilities'],['Noncontrolling interests','nci']];
 function handleFiles(files){
 if(uploading||!files.length)return;clearResult();const file=files[0];
-if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showStatus('Please select a PDF file','error');uploadBtn.disabled=true;return;}
-if(file.size>25*1024*1024){showStatus('File too large: '+formatBytes(file.size)+'. Max 25MB','error');uploadBtn.disabled=true;return;}
+if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf')){showStatus('Please choose a PDF file','error');uploadBtn.disabled=true;return;}
+if(file.size>25*1024*1024){showStatus('File '+formatBytes(file.size)+'. Max 25MB','error');uploadBtn.disabled=true;return;}
 if(files!==fileInput.files){const dt=new DataTransfer();dt.items.add(file);fileInput.files=dt.files;}
-dropText.textContent='Selected: '+file.name;dropHint.textContent='Tap to change file';uploadBtn.disabled=false;showStatus('File ready: '+formatBytes(file.size),'success');
+dropText.textContent='Selected: '+file.name;dropHint.textContent='Tap to browse a different file';uploadBtn.disabled=false;showStatus('File '+formatBytes(file.size),'success');
 }
 function table(rows){
 const t=document.createElement('table');
 rows.forEach(([k,v,cls])=>{const tr=document.createElement('tr');const c1=document.createElement('td');c1.textContent=k;const c2=document.createElement('td');c2.textContent=v;if(cls)c2.className=cls;tr.append(c1,c2);t.appendChild(tr);});
 return t;
 }
+function badge(score){
+if(score===null||score===undefined)return null;
+const s=document.createElement('span');s.className='badge '+(score>=40?'badge-hi':score>=0?'badge-med':'badge-lo');s.textContent=score>=40?'high':score>=0?'medium':'low';s.title='Extraction score '+score;return s;
+}
+function openViewer(page){
+if(!currentResult||!currentResult.stored_as||!page)return;
+viewerDiv.hidden=false;pdfFrame.src='/api/files/'+encodeURIComponent(currentResult.stored_as)+'#page='+page;viewerDiv.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function collectFields(){
+const out={};resultDiv.querySelectorAll('input[data-field]').forEach(inp=>{const v=parseFloat(inp.value);if(inp.value.trim()!==''&&!Number.isNaN(v))out[inp.dataset.field]=v;});return out;
+}
+function effectiveFields(){return {...(currentResult.fields||{}),...(currentResult.components||{}),...collectFields()};}
+async function recalc(){
+try{
+const r=await fetch('/api/recalc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({fields:collectFields(),comparatives:currentResult.comparatives||{},months:currentResult.period?currentResult.period.months:null})});
+const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
+currentResult.metrics=j.metrics;const host=document.getElementById('metricsHost');if(host)host.replaceChildren(metricsTable(j.metrics));
+}catch(err){showStatus('Recalc failed: '+err.message,'error');}
+}
+function metricsTable(m){
+return table([
+['Net margin',fmtPct(m.net_margin)],['Gross margin',fmtPct(m.gross_margin)],['Operating margin',fmtPct(m.operating_margin)],
+['ROA',fmtPct(m.roa)],['ROE',fmtPct(m.roe)],['Liabilities / Equity',fmtX(m.liabilities_to_equity)],['Asset turnover',fmtX(m.asset_turnover)],
+['Current ratio',fmtX(m.current_ratio)],['Revenue growth',fmtPct(m.revenue_growth)],['Net income growth',fmtPct(m.net_income_growth)],
+['Balance check',m.balance_ok===null||m.balance_ok===undefined?'n/a':(m.balance_ok?'Balances':'Off by '+fmtMoney(m.balance_diff)+', check values')]
+]);
+}
+function fieldsTable(res){
+const t=document.createElement('table');const all={...(res.fields||{}),...(res.components||{})};const metaAll=res.field_meta||{};
+FIELD_ROWS.concat(COMP_ROWS.filter(([,k])=>k in (res.components||{}))).forEach(([label,k])=>{
+const tr=document.createElement('tr');const c1=document.createElement('td');c1.textContent=label;
+const c2=document.createElement('td');
+const inp=document.createElement('input');inp.type='number';inp.step='any';inp.inputMode='decimal';inp.className='field-input';inp.dataset.field=k;inp.value=all[k]===undefined||all[k]===null?'':String(all[k]);inp.setAttribute('aria-label',label+' value (editable, ratios recalculate on change)');
+inp.addEventListener('change',recalc);
+inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();inp.blur();}});
+c2.appendChild(inp);
+const meta=metaAll[k]||{};const b=badge(meta.score);if(b)c2.appendChild(b);
+if(meta.page&&res.stored_as){const pb=document.createElement('button');pb.type='button';pb.className='page-btn';pb.textContent='p.'+meta.page;pb.setAttribute('aria-label','Show '+label+' source page '+meta.page);pb.addEventListener('click',()=>openViewer(meta.page));c2.appendChild(pb);}
+tr.append(c1,c2);t.appendChild(tr);
+});
+return t;
+}
+function download(name,blob){
+const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+}
+function exportName(ext){return 'lapkeu-'+(currentResult.filename||'report').replace(/\.pdf$/i,'')+'.'+ext;}
+function exportCsv(){
+const f=effectiveFields(),m=currentResult.metrics||{};const esc=v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
+const lines=[['section','item','value'].join(',')];
+Object.keys(f).sort().forEach(k=>lines.push(['field',k,f[k]].map(esc).join(',')));
+Object.keys(m).forEach(k=>{if(m[k]!==null&&m[k]!==undefined)lines.push(['metric',k,m[k]].map(esc).join(','));});
+download(exportName('csv'),new Blob([lines.join('\n')],{type:'text/csv'}));
+}
+function exportJson(){
+download(exportName('json'),new Blob([JSON.stringify({...currentResult,fields:effectiveFields(),components:undefined},null,2)],{type:'application/json'}));
+}
+function renderComparison(res){
+if(!prevResult||prevResult===res)return null;
+const prevF={...(prevResult.fields||{}),...(prevResult.components||{})},curF={...(res.fields||{}),...(res.components||{})};
+const rows=FIELD_ROWS.concat(COMP_ROWS).filter(([,k])=>k in prevF||k in curF);
+if(!rows.length)return null;
+const wrap=document.createElement('div');
+const h3=document.createElement('h3');h3.textContent='Comparison with previous report';wrap.appendChild(h3);
+const t=document.createElement('table');
+const head=document.createElement('tr');['Figure','Previous','Current','Change'].forEach(h=>{const th=document.createElement('td');th.textContent=h;head.appendChild(th);});t.appendChild(head);
+rows.forEach(([label,k])=>{
+const pv=prevF[k],cv=curF[k];const tr=document.createElement('tr');
+[label,fmtMoney(pv),fmtMoney(cv),pv&&pv!==0&&cv!==undefined&&cv!==null?fmtPct((cv-pv)/Math.abs(pv)):'n/a'].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.appendChild(td);});
+t.appendChild(tr);
+});
+wrap.appendChild(t);return wrap;
+}
 function renderResult(res){
 resultDiv.replaceChildren();
 const h=document.createElement('h2');h.textContent=[res.company||'Financial report',res.period&&res.period.year?'('+res.period.year+')':(res.years&&res.years[0]?'('+res.years[0]+')':'')].join(' ').trim();resultDiv.appendChild(h);
-const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.name?' ('+cur.name+')':'')+' · '+cur.confidence+' · '+cur.source+(cur.confidence==='low'?' · please verify':'')):'Currency: not detected';
-const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',res.period&&res.period.year?'period: '+res.period.year+(res.period.months&&res.period.months!==12?' · '+res.period.months+' months, ratios annualized':''):'',res.stored_as?'PDF saved on server':'PDF not saved',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
+const cur=res.currency||{};const curLabel=cur.code?('Currency: '+cur.code+(cur.name?' ('+cur.name+')':'')+' '+cur.confidence+' confidence, '+cur.source):'';
+const meta=document.createElement('p');meta.className='meta';meta.textContent=[res.filename,res.pages?res.pages+' page(s)':'',res.scale?'scale: '+res.scale:'',res.period&&res.period.year?'period: '+res.period.year+(res.period.months&&res.period.months!==12?' ('+res.period.months+' months, annualized)':''):'',res.stored_as?'PDF saved on server, click a source line or page link to view it':'PDF not saved',curLabel].filter(Boolean).join(' · ');resultDiv.appendChild(meta);
 if(res.summary){const p=document.createElement('p');p.textContent=res.summary;resultDiv.appendChild(p);}
-if(!res.fields||!Object.keys(res.fields).length){const w=document.createElement('p');w.className='meta';w.textContent='No figures were found in this PDF text — it may be scanned (OCR not implemented) or use non-standard labels.';resultDiv.appendChild(w);}
-const f=res.fields||{};
-const h3=document.createElement('h3');h3.textContent='Extracted financials';resultDiv.appendChild(h3);
-resultDiv.appendChild(table([
-['Revenue',fmtMoney(f.revenue)],['Net income',fmtMoney(f.net_income)],['Gross profit',fmtMoney(f.gross_profit)],
-['Operating income',fmtMoney(f.operating_income)],['EBITDA',fmtMoney(f.ebitda)],
-['Total assets',fmtMoney(f.total_assets)],['Total liabilities',fmtMoney(f.total_liabilities)],['Equity',fmtMoney(f.equity)],
-['Cash',fmtMoney(f.cash)],['EPS',fmtMoney(f.eps)]
-]));
-const ev=res.evidence||{};
-const evRows=[['Revenue','revenue'],['Net income','net_income'],['Gross profit','gross_profit'],['Operating income','operating_income'],['EBITDA','ebitda'],['Total assets','total_assets'],['Total liabilities','total_liabilities'],['Equity','equity'],['Cash','cash'],['EPS','eps']].filter(([,k])=>ev[k]).map(([label,k])=>[label,ev[k],'evi']);
-if(evRows.length){const h3e=document.createElement('h3');h3e.textContent='Source lines';resultDiv.appendChild(h3e);resultDiv.appendChild(table(evRows));}
-const m=res.metrics||{};
+if(!res.fields||!Object.keys(res.fields).length){const w=document.createElement('p');w.className='meta';w.textContent='No figures found in this PDF (scanned/image PDF needs OCR or non-standard labels). Check the extracted text below.';resultDiv.appendChild(w);}
+const h3=document.createElement('h3');h3.textContent='Extracted financials (editable)';resultDiv.appendChild(h3);
+resultDiv.appendChild(fieldsTable(res));
+const hint=document.createElement('p');hint.className='meta';hint.textContent='Edit any value and ratios recalculate. Badge shows extraction confidence; page link opens the source PDF page.';resultDiv.appendChild(hint);
+const ev=res.evidence||{};const evTable=document.createElement('table');let evCount=0;
+FIELD_ROWS.concat(COMP_ROWS).forEach(([label,k])=>{
+if(!ev[k])return;evCount++;
+const fm=(res.field_meta||{})[k]||{};const tr=document.createElement('tr');
+const c1=document.createElement('td');c1.textContent=label;
+const c2=document.createElement('td');c2.className='evi';c2.textContent=ev[k]+(fm.page?' (p.'+fm.page+')':'');
+tr.append(c1,c2);
+if(fm.page&&res.stored_as){tr.className='evi-row';tr.tabIndex=0;tr.setAttribute('role','button');tr.setAttribute('aria-label','Show source page '+fm.page+' for '+label);const go=()=>openViewer(fm.page);tr.addEventListener('click',go);tr.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go();}});}
+evTable.appendChild(tr);
+});
+if(evCount){const h3e=document.createElement('h3');h3e.textContent='Source lines (click to view page)';resultDiv.appendChild(h3e);resultDiv.appendChild(evTable);}
 const h3b=document.createElement('h3');h3b.textContent='Ratios';resultDiv.appendChild(h3b);
-resultDiv.appendChild(table([
-['Net margin',fmtPct(m.net_margin)],['Gross margin',fmtPct(m.gross_margin)],['Operating margin',fmtPct(m.operating_margin)],
-['ROA',fmtPct(m.roa)],['ROE',fmtPct(m.roe)],['Liabilities / Equity',fmtX(m.liabilities_to_equity)],['Asset turnover',fmtX(m.asset_turnover)],
-['Balance check',m.balance_ok===null||m.balance_ok===undefined?'n/a':(m.balance_ok?'Balances':'Off by '+fmtMoney(m.balance_diff))]
-]));
-if(res.excerpt){const d=document.createElement('details');const s=document.createElement('summary');s.textContent='Extracted text excerpt';const pre=document.createElement('pre');pre.textContent=res.excerpt;d.append(s,pre);resultDiv.appendChild(d);}
+const host=document.createElement('div');host.id='metricsHost';host.appendChild(metricsTable(res.metrics||{}));resultDiv.appendChild(host);
+const cmp=renderComparison(res);if(cmp)resultDiv.appendChild(cmp);
+const actions=document.createElement('p');
+const bCsv=document.createElement('button');bCsv.type='button';bCsv.className='btn';bCsv.textContent='Download CSV';bCsv.addEventListener('click',exportCsv);
+const bJson=document.createElement('button');bJson.type='button';bJson.className='btn';bJson.textContent='Download JSON';bJson.addEventListener('click',exportJson);
+actions.append(bCsv,document.createTextNode(' '),bJson);resultDiv.appendChild(actions);
+if(res.excerpt){const d=document.createElement('details');const s=document.createElement('summary');s.textContent='Extracted text (first part)';const pre=document.createElement('pre');pre.textContent=res.excerpt;d.append(s,pre);resultDiv.appendChild(d);}
 const src=document.createElement('p');src.className='meta';src.textContent='Source: '+(res.summary_source||'n/a')+(res.llm_error?' · '+res.llm_error:'');resultDiv.appendChild(src);
 resultDiv.style.display='block';
 }
@@ -121,14 +216,14 @@ e.preventDefault();
 if(uploading)return;
 const fd=new FormData(form);const file=fd.get('pdf');
 if(!file||!file.size){showStatus('No file selected','error');return;}
-uploading=true;clearResult();
+uploading=true;clearResult();viewerDiv.hidden=true;
 uploadBtn.disabled=true;uploadBtn.textContent='Reading report…';fileInput.disabled=true;dropZone.classList.add('locked');showStatus('Processing…');
 try{
 const r=await fetch('/api/upload',{method:'POST',body:fd,signal:(typeof AbortSignal!=='undefined'&&AbortSignal.timeout)?AbortSignal.timeout(180000):undefined});
 const j=await r.json().catch(()=>({}));
 if(!r.ok)throw new Error(j.error||('HTTP '+r.status));
-renderResult(j);showStatus('Upload complete','success');
-}catch(err){clearResult();showStatus('Upload failed: '+(err.name==='TimeoutError'?'timed out after 3 minutes — try a smaller PDF':err.message),'error');}
+prevResult=currentResult;currentResult=j;renderResult(j);showStatus('Upload complete. Edit any value to recalculate ratios.','success');
+}catch(err){clearResult();showStatus('Upload failed: '+(err.name==='TimeoutError'?'timed out, try a smaller PDF':err.message),'error');}
 uploading=false;fileInput.disabled=false;dropZone.classList.remove('locked');
 uploadBtn.disabled=!fileInput.files.length;uploadBtn.textContent='Upload PDF';
 });

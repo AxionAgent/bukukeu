@@ -12,6 +12,7 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import subprocess
 import urllib.request
 from email import message_from_bytes
@@ -48,6 +49,9 @@ FIELDS = {
     "current_liabilities": r"(total\s+liabilitas\s+jangka\s+pendek|total\s+current\s+liabilities)",
     "noncurrent_liabilities": r"(total\s+liabilitas\s+jangka\s+panjang|total\s+non[-\s]?current\s+liabilities)",
     "nci": r"(kepentingan\s+nonpengendali|non[-\s]?controlling\s+interests?)",
+    "operating_cash_flow": r"(net\s+cash\s+(?:provided\s+by|from)\s+operating\s+activities|net\s+cash\s+(?:provided\s+by|used\s+in)\s+operations|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi)",
+    "investing_cash_flow": r"(net\s+cash\s+(?:used\s+in|provided\s+by)\s+investing\s+activities|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi)",
+    "financing_cash_flow": r"(net\s+cash\s+(?:used\s+in|provided\s+by|from)\s+financing\s+activities|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan)",
 }
 # reject "other income" style lines for main fields
 SKIP_IF = {
@@ -187,7 +191,7 @@ def amounts_in_line(line, expected=None):
 STATEMENT_HEADINGS = [
     ("balance", r"(laporan\s+posisi\s+keuangan|statement\s+of\s+financial\s+position|balance\s+sheets?)"),
     ("income", r"(laporan\s+(laba\s+rugi|penghasilan\s+komprehensif)|statement\s+of\s+(profit\s+or\s+loss|comprehensive\s+income|operations)|statements?\s+of\s+(income|laba rugi)|income\s+statement)"),
-    ("cashflow", r"(laporan\s+arus\s+kas|statement\s+of\s+cash\s+flows?)"),
+    ("cashflow", r"(laporan\s+arus\s+kas|statements?\s+of\s+cash\s+flows?)"),
     ("changes", r"(laporan\s+perubahan\s+ekuitas|statement\s+of\s+changes\s+in\s+(equity|shareholders?\s+equity)|statements?\s+of\s+shareholders?\s+equity)"),
 ]
 FIELD_REGION = {
@@ -196,6 +200,7 @@ FIELD_REGION = {
     "current_liabilities": "balance", "noncurrent_liabilities": "balance", "nci": "balance",
     "revenue": "income", "gross_profit": "income", "operating_income": "income",
     "net_income": "income", "ebitda": "income", "eps": "income",
+    "operating_cash_flow": "cashflow", "investing_cash_flow": "cashflow", "financing_cash_flow": "cashflow",
 }
 CANONICAL = {
     "total_assets": {"total aset", "jumlah aset", "total assets"},
@@ -393,12 +398,14 @@ def detect_period_months(text):
         off += len(ln) + 1
     return best[1] if best else None
 
-def parse_financials(text):
+def parse_financials(text, line_pages=None):
     mult, scale_name = detect_scale(text)
     currency = detect_currency(text)
     fields, evidence, field_currency, field_meta = {}, {}, {}, {}
     priors = {}  # prior-column (comparative) values for point-in-time fields
     lines = text.splitlines()
+    def _page(i):
+        return line_pages[i] if line_pages and 0 <= i < len(line_pages) else None
     years = sorted({int(y) for y in re.findall(r"\b(20\d\d)\b", text[:8000])}, reverse=True)[:5]
     period = detect_period(text, years)
     period["months"] = detect_period_months(text)
@@ -509,7 +516,7 @@ def parse_financials(text):
             if field == "cash" and value < 0:
                 score -= 70  # cash balance cannot be negative; fragments skip this
             if best is None or score > best[0]:
-                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year}, prior)
+                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year, "page": _page(eff_idx), "score": score}, prior)
         if best is not None:
             _, value, line, meta, prior = best
             fields[field] = value if field == "eps" else value * mult
@@ -535,6 +542,7 @@ def parse_financials(text):
                 if _hit is not None:
                     fields["eps"] = _hit
                     evidence["eps"] = lines[_i].strip()[:200]
+                    field_meta["eps"] = {"level": "line_item", "table": None, "column_year": period["year"], "page": _page(_i), "score": 0}
                     break
             if "eps" in fields:
                 break
@@ -567,7 +575,7 @@ def parse_financials(text):
                 _val, _m = _hit
                 fields[_field] = _val * mult
                 evidence[_field] = re.sub(r"\s+", " ", text[max(0, _m.start() - 10):_m.end() + 30]).strip()[:200]
-                field_meta[_field] = {"level": "bank_format", "table": None, "column_year": period["year"]}
+                field_meta[_field] = {"level": "bank_format", "table": None, "column_year": period["year"], "page": _page(text.count("\n", 0, _m.start())), "score": 0}
                 break
     # hierarchy derivation: parent = sum of children when grand total line is absent
     for parent, a, b in (("total_assets", "current_assets", "noncurrent_assets"),
@@ -575,7 +583,7 @@ def parse_financials(text):
         if parent not in fields and a in fields and b in fields:
             fields[parent] = fields[a] + fields[b]
             evidence[parent] = f"derived: {a} + {b}"
-            field_meta[parent] = {"level": "derived_total", "table": field_meta.get(a, {}).get("table"), "column_year": period["year"]}
+            field_meta[parent] = {"level": "derived_total", "table": field_meta.get(a, {}).get("table"), "column_year": period["year"], "page": field_meta.get(a, {}).get("page"), "score": field_meta.get(a, {}).get("score")}
             if a in priors and b in priors:
                 priors[parent] = priors[a] + priors[b]
     if "equity" in fields and "nci" in fields and field_meta.get("equity", {}).get("level") == "subtotal":
@@ -593,7 +601,7 @@ def parse_financials(text):
             "currency": currency, "field_currency": field_currency,
             "years": years, "company": company, "period": period,
             "field_meta": field_meta, "components": components,
-            "comparatives": {k: priors[k] for k in ("total_assets", "total_liabilities", "equity") if k in priors}}
+            "comparatives": {k: priors[k] for k in ("total_assets", "total_liabilities", "equity", "revenue", "net_income", "gross_profit", "operating_income", "cash", "operating_cash_flow", "investing_cash_flow", "financing_cash_flow") if k in priors}}
 
 
 def _ratio(num, den):
@@ -622,6 +630,8 @@ def compute_metrics(f, comparatives=None, months=None):
     assets, liab, eqv = f.get("total_assets"), f.get("total_liabilities"), f.get("equity")
     balance_diff = assets - liab - eqv if None not in (assets, liab, eqv) else None
     balance_ok = None if balance_diff is None else abs(balance_diff) <= max(1.0, 0.005 * abs(assets))
+    _prev_rev, _prev_net = comparatives.get("revenue"), comparatives.get("net_income")
+    _ca, _cl = f.get("current_assets"), f.get("current_liabilities")
     return {
         "net_margin": _ratio(net, rev),
         "gross_margin": _ratio(f.get("gross_profit"), rev),
@@ -641,6 +651,9 @@ def compute_metrics(f, comparatives=None, months=None):
         "annualization_factor": round(factor, 4),
         "balance_diff": balance_diff,
         "balance_ok": balance_ok,
+        "revenue_growth": _ratio(rev - _prev_rev, _prev_rev) if rev is not None and _prev_rev and _prev_rev > 0 else None,
+        "net_income_growth": _ratio(net - _prev_net, _prev_net) if net is not None and _prev_net and _prev_net > 0 else None,
+        "current_ratio": _ratio(_ca, _cl) if _cl and _cl > 0 else None,
     }
 
 
@@ -707,23 +720,75 @@ def llm_summary(parsed, metrics, excerpt):
     return data["choices"][0]["message"]["content"].strip()
 
 
-def extract_pdf_text(data):
+def _join_pages(pages_text):
+    lines, line_pages = [], []
+    for _pi, _pt in enumerate(pages_text):
+        for _ln in (_pt or "").splitlines():
+            lines.append(_ln)
+            line_pages.append(_pi + 1)
+    return "\n".join(lines), line_pages
+
+
+def _ocr_pdf(data):
+    # ponytail: ENG-only, 200dpi, first 50 pages — scanned statements are usually short.
+    # Upgrade: per-page language detection, higher DPI for small print.
+    if not (shutil.which("pdftoppm") and shutil.which("tesseract")):
+        return None
+    try:
+        with tempfile.TemporaryDirectory() as _td:
+            _src = os.path.join(_td, "in.pdf")
+            with open(_src, "wb") as _fh:
+                _fh.write(data)
+            _pre = os.path.join(_td, "p")
+            _r = subprocess.run(["pdftoppm", "-png", "-r", "200", "-f", "1", "-l", "50", _src, _pre],
+                                capture_output=True, timeout=180)
+            if _r.returncode != 0:
+                return None
+            _imgs = sorted(f for f in os.listdir(_td) if f.startswith("p-") and f.endswith(".png"))
+            _pages = []
+            for _img in _imgs:
+                _o = subprocess.run(["tesseract", os.path.join(_td, _img), "stdout", "-l", "eng"],
+                                    capture_output=True, timeout=60)
+                _pages.append(_o.stdout.decode("utf-8", "replace") if _o.returncode == 0 else "")
+    except Exception:
+        return None
+    if not _pages or len("\n".join(_pages).strip()) < 50:
+        return None
+    _text, _lp = _join_pages(_pages)
+    return _text, len(_pages), _lp
+
+
+def _extract_paged(data):
     def _pdftotext():
         proc = subprocess.run(["pdftotext", "-layout", "-", "-"], input=data, capture_output=True, timeout=60)
         if proc.returncode != 0:
             return None
         return proc.stdout.decode("utf-8", "replace")
 
+    def _layout_pages(layout):
+        _parts = layout.split("\f")
+        if _parts and not _parts[-1].strip():
+            _parts.pop()
+        return _join_pages(_parts)
+
+    def _done(text, pages, line_pages):
+        if len(text.strip()) < 50:
+            _ocr = _ocr_pdf(data)
+            if _ocr:
+                return _ocr
+        return text, pages, line_pages
+
     try:
         from pypdf import PdfReader
         reader = PdfReader(io.BytesIO(data))
         pages = [(p.extract_text() or "") for p in reader.pages]
-        text = "\n".join(pages)
+        text, line_pages = _join_pages(pages)
     except Exception:
         layout = _pdftotext()
         if layout is None:
             raise ValueError("Could not read PDF (corrupt or unsupported?)")
-        return layout, 0
+        _t, _lp = _layout_pages(layout)
+        return _done(_t, 0, _lp)
     # ponytail: pypdf splits label/amount columns into blocks on some bank PDFs (Mandiri IR);
     # symptom = long runs of amounts-only lines -> prefer -layout pairing. Upgrade: layout-aware table parse.
     _amt_only = re.compile(r"^[\d.(),\-–—\s/]+$")
@@ -737,8 +802,14 @@ def extract_pdf_text(data):
     if _best >= 12:
         layout = _pdftotext()
         if layout and len(layout) > len(text) * 0.5:
-            return layout, len(pages)
-    return text, len(pages)
+            _t, _lp = _layout_pages(layout)
+            return _done(_t, len(pages), _lp)
+    return _done(text, len(pages), line_pages)
+
+
+def extract_pdf_text(data):
+    text, pages, _lp = _extract_paged(data)
+    return text, pages
 
 # --- upload validation + archive (training corpus) ---
 # ponytail: stored PDFs are inert here (pypdf parses, never executes); defense is
@@ -932,6 +1003,23 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
         elif self.path == "/api/health":
             self._json(200, {"ok": True, "version": "V" + VERSION, "llm": bool(os.environ.get("OPENAI_API_KEY"))})
+        elif self.path.startswith("/api/files/"):
+            name = self.path[len("/api/files/"):]
+            if not name.endswith(".pdf") or "/" in name or "\\" in name or ".." in name:
+                return self._json(404, {"error": "not found"})
+            folder = os.path.abspath(_upload_dir())
+            target = os.path.abspath(os.path.join(folder, name))
+            if os.path.dirname(target) != folder or not os.path.isfile(target):
+                return self._json(404, {"error": "not found"})
+            try:
+                body = open(target, "rb").read()
+            except OSError:
+                return self._json(404, {"error": "not found"})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         else:
             self._json(404, {"error": "not found"})
 
@@ -950,7 +1038,40 @@ class Handler(BaseHTTPRequestHandler):
             os.remove(sidecar)
         return self._json(200, {"deleted": name})
 
+    def _recalc(self):
+        try:
+            length = int(self.headers.get("Content-Length") or "")
+        except ValueError:
+            return self._json(400, {"error": "Invalid Content-Length"})
+        if length <= 0 or length > 1024 * 1024:
+            return self._json(400, {"error": "Invalid request size"})
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            return self._json(400, {"error": "Invalid JSON"})
+        def _nums(obj):
+            if obj is None:
+                return {}
+            if not isinstance(obj, dict):
+                return None
+            out = {}
+            for k, v in obj.items():
+                if v is None:
+                    continue
+                if isinstance(v, bool) or not isinstance(v, (int, float)):
+                    return None
+                out[str(k)] = v
+            return out
+        fields = _nums(payload.get("fields"))
+        comparatives = _nums(payload.get("comparatives"))
+        months = payload.get("months")
+        if fields is None or comparatives is None or (months is not None and (isinstance(months, bool) or not isinstance(months, int) or not 1 <= months <= 120)):
+            return self._json(400, {"error": "Fields must be numbers"})
+        return self._json(200, {"metrics": compute_metrics(fields, comparatives, months)})
+
     def do_POST(self):
+        if self.path == "/api/recalc":
+            return self._recalc()
         if self.path != "/api/upload":
             return self._json(404, {"error": "not found"})
         try:
@@ -981,7 +1102,7 @@ class Handler(BaseHTTPRequestHandler):
                 return {"stored_as": None, "sha256": None, "duplicate": False, "content_fingerprint": None, "archive_error": "storage unavailable"}
 
         try:
-            text, pages = extract_pdf_text(data)
+            text, pages, line_pages = _extract_paged(data)
         except Exception as e:
             print(f"extract failed: {e}", flush=True)
             return self._json(422, {"error": "Could not extract text from this PDF"})
@@ -989,10 +1110,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(422, {"error": f"Too many pages (max {MAX_PAGES})", "filename": os.path.basename(filename), "pages": pages, "scan": verdict["scan"]})
         if len(text.strip()) < 50:
             arch = _try_archive(None)
-            return self._json(422, {"error": "No extractable text found. Scanned/image PDF needs OCR — not supported yet.", "filename": os.path.basename(filename), "pages": pages, "stored_as": arch["stored_as"], "sha256": arch["sha256"], "duplicate": arch["duplicate"], "content_fingerprint": arch.get("content_fingerprint"), "scan": verdict["scan"], **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {})})
-        parsed = parse_financials(text)
+            return self._json(422, {"error": "No extractable text found (OCR unavailable or found no text).", "filename": os.path.basename(filename), "pages": pages, "stored_as": arch["stored_as"], "sha256": arch["sha256"], "duplicate": arch["duplicate"], "content_fingerprint": arch.get("content_fingerprint"), "scan": verdict["scan"], **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {})})
+        parsed = parse_financials(text, line_pages)
         arch = _try_archive(parsed)
-        metrics = compute_metrics(parsed["fields"], parsed.get("comparatives"), parsed["period"].get("months"))
+        metrics = compute_metrics({**parsed["fields"], **parsed["components"]}, parsed.get("comparatives"), parsed["period"].get("months"))
         source, summary, llm_error = "nlp-template", template_summary(parsed, metrics), None
         try:
             llm = llm_summary(parsed, metrics, text)

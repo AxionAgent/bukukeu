@@ -40,6 +40,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **0.10.0 (Stage D)** — audit Stage 2 leftovers: cost-of-sales / dash-for-zero / note-join / EPS-decimal accuracy fixes with regression tests; text-mixed year headers (pure rows any width, radius stays 30); negative-equity ratios → null; `debt_to_equity` → `liabilities_to_equity`; `balance_diff`/`balance_ok` metrics; frontend polish (`:focus-within` drop zone, fetch timeout, health version, balance row). Deferred to Stage E: per-row manual correction + ratio recalc, source viewer, export, multi-company compare, OCR, subprocess isolation, LLM-number verification.
 
+**0.11.0 (Stage E)** — audit Stage 4 product features: source viewer (per-field `page`+`score` meta, `GET /api/files/<stored_as>`, evidence click → PDF page), editable fields + `POST /api/recalc` server-side ratio recompute, cash-flow fields + `current_ratio`/`revenue_growth`/`net_income_growth`, CSV/JSON export + previous-vs-current comparison, ENG OCR fallback (`pdftoppm`+`tesseract`, 50pp/200dpi) for scanned PDFs, confidence badges. Deferred: subprocess parse isolation, LLM summary-number verification, module split, bind/auth (A2).
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.
@@ -49,11 +51,9 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 ## Roadmap (backlog, unordered)
 
-- OCR for scanned/image PDFs (currently 422).
 - Per-year field sets (full multi-year extraction beyond the period column).
 - Mixed-currency statements at column level.
 - Real LLM key configuration + summary quality check against the template.
-- History/multi-file comparison, export (CSV/JSON download).
 - Auth/multi-user — only if deployment scope demands it (YAGNI until then).
 
 ### Stage E plan (audit Stage 4: product features)
@@ -66,7 +66,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 ## Known limits
 
-- Scanned PDF → 422; multi-year tables take first number after label.
+- Scanned PDF → ENG OCR fallback when `pdftoppm`+`tesseract` installed (first 50 pages); otherwise 422. Multi-year tables take first number after label.
 - `1.234` treated as ID thousands (EN decimal misreads; main impact EPS).
 - LLM is optional and off without `OPENAI_API_KEY`; template summary is the
   guaranteed path.

@@ -5,6 +5,18 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.11.0] - 2026-12-13
+
+### Added
+- Source viewer: every extracted field carries its PDF `page` and extraction `score` (`field_meta`); clicking a field's page link or a source line opens the stored PDF at that page (`GET /api/files/<stored_as>#page=N`).
+- Manual correction: extracted values are editable inputs; changes POST to `POST /api/recalc` (server `compute_metrics`, numbers validated) and ratios + balance check re-render.
+- Cash-flow fields `operating_cash_flow` / `investing_cash_flow` / `financing_cash_flow` (EN + ID labels incl. BCA parenthetical form); upload payload metrics now include balance components so `current_ratio` computes. New metrics `current_ratio`, `revenue_growth`, `net_income_growth` (prior-year comparatives).
+- Export: Download CSV / JSON buttons from the current (possibly edited) result; uploading a second report shows a previous-vs-current comparison table with % change.
+- OCR: PDFs with no extractable text fall back to `pdftoppm` (200dpi, first 50 pages) + `tesseract` (eng) when both tools are installed; otherwise the previous 422. Confidence badge per field from extraction score (high/medium/low).
+
+### Fixed
+- Cash-flow statement heading detection now accepts plural "Statements of Cash Flows".
+
 ## [0.10.0] - 2026-12-13
 
 ### Fixed (accuracy)

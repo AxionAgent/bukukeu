@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.10.0", server.VERSION
-assert "V0.10.0" in open("index.html").read()
+assert server.VERSION == "0.11.0", server.VERSION
+assert "V0.11.0" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -381,6 +381,22 @@ try:
             _resp = _s.recv(4096).decode("latin1")
         assert " 400 " in _resp.splitlines()[0], _resp[:200]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
+    _get_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/{result['stored_as']}")
+    with urllib.request.urlopen(_get_req, timeout=15) as _get_resp:
+        assert _get_resp.status == 200 and "pdf" in _get_resp.headers.get("Content-Type", "")
+        assert _get_resp.read(5).startswith(b"%PDF-")
+    _fk = "revenue" if "revenue" in result["field_meta"] else next(iter(result["field_meta"]))
+    assert result["field_meta"][_fk]["page"] >= 1 and isinstance(result["field_meta"][_fk]["score"], int), result["field_meta"]
+    _rc_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/recalc", data=json.dumps({"fields": {"total_assets": 200, "total_liabilities": 150, "equity": 40}, "comparatives": {}, "months": 12}).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    with urllib.request.urlopen(_rc_req, timeout=15) as _rc_resp:
+        _rc = json.load(_rc_resp)
+        assert _rc["metrics"]["balance_ok"] is False, _rc["metrics"]
+    _bad_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/recalc", data=json.dumps({"fields": {"revenue": "x"}}).encode(), headers={"Content-Type": "application/json"}, method="POST")
+    try:
+        urllib.request.urlopen(_bad_req, timeout=15); raise AssertionError("bad recalc should 400")
+    except Exception as _e:
+        assert getattr(_e, "code", None) == 400, _e
+    print("HTTP viewer + recalc OK")
     _del_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/{result['stored_as']}", method="DELETE")
     with urllib.request.urlopen(_del_req, timeout=15) as _del_resp:
         assert json.load(_del_resp)["deleted"] == result["stored_as"]
@@ -431,4 +447,36 @@ if os.path.exists(REAL_PDF):
     assert "ebitda" not in pr["fields"], pr["fields"]
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])
 
+# --- Stage E: page/score meta, cash flows, growth/current ratio, OCR grace ---
+_CF_EN = ("Report 2025\nConsolidated Statements of Cash Flows\nYear ended December 31 2025 2024\n"
+          "Net cash provided by operating activities 1,000,000 800,000\n"
+          "Net cash used in investing activities (300,000) (200,000)\n"
+          "Net cash used in financing activities (500,000) (400,000)\n")
+_pcf = server.parse_financials(_CF_EN)
+assert _pcf["fields"]["operating_cash_flow"] == 1000000, _pcf["fields"]
+assert _pcf["fields"]["investing_cash_flow"] == -300000, _pcf["fields"]
+assert _pcf["fields"]["financing_cash_flow"] == -500000, _pcf["fields"]
+assert _pcf["comparatives"]["operating_cash_flow"] == 800000, _pcf["comparatives"]
+_CF_ID = ("Laporan Arus Kas 2025\nKas bersih yang diperoleh dari (digunakan untuk) aktivitas operasi 77.508.785 53.820.229\n"
+          "Kas bersih yang diperoleh dari (digunakan untuk) aktivitas investasi (33.690.926) (58.948.506)\n")
+_pcfi = server.parse_financials(_CF_ID)
+assert _pcfi["fields"]["operating_cash_flow"] == 77508785, _pcfi["fields"]
+assert _pcfi["fields"]["investing_cash_flow"] == -33690926, _pcfi["fields"]
+_pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
+assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
+assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]
+_gm = server.compute_metrics({"revenue": 1100, "net_income": 110, "current_assets": 300, "current_liabilities": 100}, {"revenue": 1000, "net_income": 100})
+assert _gm["revenue_growth"] == 0.1 and _gm["net_income_growth"] == 0.1 and _gm["current_ratio"] == 3.0, _gm
+_gm2 = server.compute_metrics({"revenue": 100, "net_income": -50}, {"revenue": 0, "net_income": -100})
+assert _gm2["revenue_growth"] is None and _gm2["net_income_growth"] is None, _gm2
+try:
+    import io as _io
+    from pypdf import PdfWriter as _PW
+    _bw = _PW(); _bw.add_blank_page(width=612, height=792)
+    _bio = _io.BytesIO(); _bw.write(_bio)
+    _bt, _bp, _blp = server._extract_paged(_bio.getvalue())
+    assert len(_bt.strip()) < 50, "blank page must degrade gracefully (no OCR text)"
+    print("Stage E unit OK: cash flows EN/ID, page/score meta, growth/current ratio, blank-page OCR grace")
+except ImportError:
+    print("Stage E OCR grace check skipped (pypdf unavailable)")
 print("ALL CHECKS PASS")
