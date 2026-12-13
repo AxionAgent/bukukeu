@@ -1,5 +1,13 @@
 {
   "fields": {
+    "revenue": 215938000000,
+    "gross_profit": 153463000000,
+    "operating_income": 130387000000,
+    "net_income": 120067000000,
+    "total_assets": 206803000000,
+    "total_liabilities": 49510000000,
+    "equity": 157293000000,
+    "cash": 10605000000,
     "eps": 4.93
   },
   "currency": "USD",

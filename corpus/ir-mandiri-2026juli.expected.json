@@ -1,5 +1,11 @@
 {
   "fields": {
+    "operating_income": 40592715000000,
+    "net_income": 33014553000000,
+    "total_assets": 2360688964000000,
+    "total_liabilities": 2103468374000000,
+    "equity": 257220590000000,
+    "cash": 23201254000000
   },
   "currency": "IDR",
   "period_year": 2026,

@@ -1,5 +1,10 @@
 {
   "fields": {
+    "revenue": 48036700000000,
+    "operating_income": 4795500000000,
+    "net_income": 4765000000000,
+    "total_assets": 93601300000000,
+    "equity": 35924800000000
   },
   "currency": "JPY",
   "period_year": 2025,

@@ -1,5 +1,10 @@
 {
   "fields": {
+    "total_assets": 1586828536000000,
+    "total_liabilities": 1294508286000000,
+    "equity": 281687555000000,
+    "net_income": 57563093000000,
+    "eps": 467
   },
   "currency": "IDR",
   "period_year": 2025,
