@@ -1,3 +1,19 @@
+{
+  "fields": {
+    "revenue": 859866284805.0,
+    "gross_profit": 15724290167.0,
+    "operating_income": 5312957490.0,
+    "net_income": 3733364569.0,
+    "total_assets": 218689022136.0,
+    "total_liabilities": 59121646126.0,
+    "equity": 159567376010.0,
+    "cash": 69238839440.0,
+    "eps": 0.86
+  },
+  "currency": "IDR",
+  "period_year": 2025,
+  "period_months": 6,
+  "balance": true,
   "metrics": {
     "roa": 0.0344,
     "roe": 0.0477,
@@ -6,3 +22,5 @@
     "net_margin": 0.0043,
     "roa_period": 0.0172
   },
+  "tolerance": 1e-06
+}
