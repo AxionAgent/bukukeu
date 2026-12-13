@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "0.13.0", server.VERSION
-assert "V0.13.0" in open("index.html").read()
+assert server.VERSION == "0.13.1", server.VERSION
+assert "V0.13.1" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -453,6 +453,17 @@ _CF_ID = ("Laporan Arus Kas 2025\nKas bersih yang diperoleh dari (digunakan untu
 _pcfi = server.parse_financials(_CF_ID)
 assert _pcfi["fields"]["operating_cash_flow"] == 77508785, _pcfi["fields"]
 assert _pcfi["fields"]["investing_cash_flow"] == -33690926, _pcfi["fields"]
+_CF_BUMI = ("Laporan Arus Kas 2026\n"
+            "Kas Neto Diperoleh dari Net Cash Flows Provided by\n"
+            "Aktivitas Operasi 43,176,616 19,223,200 Operating Activities\n"
+            "Kas Neto Digunakan untuk Net Cash Flows Used In\n"
+            "Aktivitas Investasi (233,209,401) (80,389,965) Investing Activities\n"
+            "Kas Neto Diperoleh dari Net Cash Flows Provided by\n"
+            "Aktivitas Pendanaan 270,975,880 121,671,920 Financing Activities\n")
+_pcfb = server.parse_financials(_CF_BUMI)
+assert _pcfb["fields"]["operating_cash_flow"] == 43176616, _pcfb["fields"]
+assert _pcfb["fields"]["investing_cash_flow"] == -233209401, _pcfb["fields"]
+assert _pcfb["fields"]["financing_cash_flow"] == 270975880, _pcfb["fields"]
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]

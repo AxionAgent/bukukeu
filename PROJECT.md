@@ -50,6 +50,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **0.13.0** — server `POST /api/recalc` endpoint removed (handler + dispatch + HTTP tests), completing manual-correction removal; `compute_metrics` now runs only at upload time.
 
+**0.13.1** — CF extraction fix for Bumi-style bilingual statements (`Kas Neto …` / `Net Cash Flows …`, label split across lines via joined-pair fallback); regression unit added. Golden set unchanged 6/6.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.

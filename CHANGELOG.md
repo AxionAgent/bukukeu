@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [0.13.1] - 2026-12-13
+
+### Fixed
+- Cash-flow fields (`operating/investing/financing_cash_flow`) missed in bilingual Bumi Resources statements: patterns now accept `Net Cash Flows …`, `Kas Neto (yang) diperoleh dari/digunakan untuk …`, and labels split across two lines (joined-pair match gated on the label line carrying no amounts). Unit regression with the Bumi layout added.
+
 ## [0.13.0] - 2026-12-13
 
 ### Removed

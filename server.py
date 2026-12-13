@@ -49,9 +49,9 @@ FIELDS = {
     "current_liabilities": r"(total\s+liabilitas\s+jangka\s+pendek|total\s+current\s+liabilities)",
     "noncurrent_liabilities": r"(total\s+liabilitas\s+jangka\s+panjang|total\s+non[-\s]?current\s+liabilities)",
     "nci": r"(kepentingan\s+nonpengendali|non[-\s]?controlling\s+interests?)",
-    "operating_cash_flow": r"(net\s+cash\s+(?:provided\s+by|from)\s+operating\s+activities|net\s+cash\s+(?:provided\s+by|used\s+in)\s+operations|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi)",
-    "investing_cash_flow": r"(net\s+cash\s+(?:used\s+in|provided\s+by)\s+investing\s+activities|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi)",
-    "financing_cash_flow": r"(net\s+cash\s+(?:used\s+in|provided\s+by|from)\s+financing\s+activities|kas\s+bersih\s+(?:yang\s+diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan)",
+    "operating_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:provided\s+by|used\s+in|from|generated\s+from)\s+(?:operating\s+activities|operations)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+operasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+operasi|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:operating\s+activities|aktivitas\s+operasi))",
+    "investing_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:used\s+in|provided\s+by|from|generated\s+from)\s+investing\s+activities|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+investasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:investing\s+activities|aktivitas\s+investasi))",
+    "financing_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:used\s+in|provided\s+by|from|generated\s+from)\s+financing\s+activities|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+pendanaan|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:financing\s+activities|aktivitas\s+pendanaan))",
 }
 # reject "other income" style lines for main fields
 SKIP_IF = {
@@ -432,7 +432,8 @@ def parse_financials(text, line_pages=None):
         best = None  # (score, value, line, meta) — hierarchy/table/period-aware candidate choice
         for idx, line in enumerate(lines):
             if not rx.search(line):
-                continue
+                if not (field.endswith("_cash_flow") and idx + 1 < len(lines) and not amounts_in_line(line) and rx.search(line + " " + lines[idx + 1])):
+                    continue
             low = line.lower()
             if any(s in low for s in SKIP_IF.get(field, ())):
                 continue
