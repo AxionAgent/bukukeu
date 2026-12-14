@@ -8,7 +8,7 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V1.0.0-alpha.12** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V1.0.0-alpha.13** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 Post-cleanup state (2026-12-14): local PDFs removed (`corpus/*.pdf`,
@@ -78,6 +78,7 @@ still passes (real-PDF/corpus checks skip when fixtures absent).
 **1.0.0-alpha.10** — Frontend upload progress bar (XHR upload % then indeterminate analyzing state) and refresh-proof results: last analysis persists in `localStorage` and restores on reload. `test_server.py` ALL CHECKS PASS.
 **1.0.0-alpha.11** — Baramulti Suksessarana parse fixes: wrapped `(Dipindahkan)` cash-flow fragments, spaced-paren negatives, `laba periode berjalan`, other-operating-income guard. Golden set 7/7 PASS; `test_server.py` ALL CHECKS PASS.
 **1.0.0-alpha.12** — Brand renamed LapKeu → BukuKeu; repo cleanup before first push (local PDFs removed, `corpus/` gitignored, golden eval dormant 7 SKIP until PDFs re-copied locally); first public GitHub release `codex31/bukukeu`. Docs corrected to post-cleanup state; `test_server.py` ALL CHECKS PASS.
+**1.0.0-alpha.13** — Fix #1: README opening paragraph still advertised V1.0.0-alpha.11 (missed in the alpha.12 bump); corrected, all version displays unified on alpha.13. `test_server.py` ALL CHECKS PASS.
 
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.

@@ -8,6 +8,11 @@ MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
 ## [Unreleased]
 
+## [1.0.0-alpha.13] - 2026-12-14
+
+### Fixed
+- README opening paragraph still advertised `V1.0.0-alpha.11` after the alpha.12 bump (#1): the line 7 "Current version" string was missed while the health-table example was updated. Corrected; version bumped to `1.0.0-alpha.13` per repo versioning policy so every display agrees.
+
 ## [1.0.0-alpha.12] - 2026-12-14
 
 ### Changed
