@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.7] - 2026-12-14
+
+### Added
+- Derived EBITDA when a report states no EBITDA amount row (e.g. Wijaya Karya Q3-2026, whose only EBITDA mentions are loan-covenant ratios): operating income + depreciation/amortization expense-note amounts (first amount column, deduped by value against bilingual repeat lines; accumulated-balance, discount-amortization, and unamortized lines excluded). Marked `"match": "derived"` in field_meta with evidence stating the derivation; no D&A notes found → field stays absent (`n/a`) rather than guessed. Covenant prose still rejected. Regression units added (incl. real TOSK fixture exact derived value); golden set unchanged 6/6.
+
 ## [1.0.0-alpha.6] - 2026-12-13
 
 ### Added

@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.6", server.VERSION
-assert "V1.0.0-alpha.6" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.7", server.VERSION
+assert "V1.0.0-alpha.7" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -435,7 +435,7 @@ if os.path.exists(REAL_PDF):
     assert rm["roa_period"] == round(3733364569 / rm["avg_total_assets"], 4), rm
     assert rm["liabilities_to_equity"] == 0.3705, rm
     assert rm["period_months"] == 6 and rm["annualization_factor"] == 2.0, rm
-    assert "ebitda" not in pr["fields"], pr["fields"]
+    assert pr["fields"]["ebitda"] == 7081278365 and pr["field_meta"]["ebitda"]["match"] == "derived", pr["fields"]  # derived: operating_income + D&A notes
     print("Real PDF check OK:", REAL_PDF, real_pages, "pages, currency", pr["currency"]["code"])
 
 # --- Stage E: page/score meta, cash flows, growth/current ratio, OCR grace ---
@@ -483,6 +483,17 @@ _pwika = server.parse_financials(_WIKA)
 assert _pwika["company"] == "PT WIJAYA KARYA (Persero)", _pwika["company"]
 assert _pwika["components"]["current_liabilities"] == 12920088870, _pwika["components"]
 assert "ebitda" not in _pwika["fields"], _pwika["fields"]
+_DA = ("Laporan Laba Rugi 2026 2025\n"
+       "Pendapatan 10.000.000 9.000.000\n"
+       "Laba Usaha 2.000.000 1.800.000\n"
+       "47. Beban Umum dan Administrasi\n"
+       "Depresiasi 150.000 120.000 Depreciation\n"
+       "Beban Amortisasi Diskonto 999.000 888.000\n"
+       "EBITDA to interest at least 200%\n")
+_pda = server.parse_financials(_DA)
+assert _pda["fields"]["ebitda"] == 2150000, _pda["fields"]  # derived: laba usaha + depresiasi note (diskonto excluded, covenant prose ignored)
+assert _pda["field_meta"]["ebitda"]["match"] == "derived", _pda["field_meta"]
+assert "ebitda" not in server.parse_financials("Laba Usaha 2.000.000 1.800.000\n")["fields"]  # no D&A notes -> still absent
 assert server.compute_metrics({**_pwika["fields"], **_pwika["components"]}, _pwika["comparatives"])["current_ratio"] == 1.525, _pwika["components"]
 _FZ = ("Laporan Posisi Keuangan 2026 2025\n"
        "Aset Lancar 7.500.000 7.000.000\n"

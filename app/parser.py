@@ -605,6 +605,30 @@ def parse_financials(text, line_pages=None):
             priors["equity"] += priors["nci"]
         evidence["equity"] += " + nci (derived total incl. NCI)"
         field_meta["equity"] = {**field_meta["equity"], "level": "derived_total"}
+    # derived EBITDA: operating income + depreciation/amortization expense
+    # notes (direct-method CF docs like WIKA state no EBITDA row).
+    # ponytail: first amount column, deduped by value (bilingual ID/EN repeat
+    # lines); balance/discount/unamortized lines excluded; no prior-year derivation.
+    if "ebitda" not in fields and "operating_income" in fields:
+        _da, _da_n, _seen = 0.0, 0, set()
+        for _ln in lines:
+            _low = _ln.lower()
+            if not re.search(r"penyusutan|depresiasi|depreciation|amortisasi|amortization", _low):
+                continue
+            if any(w in _low for w in ("akumulasi", "accumulated", "diskonto", "discount", "unamortiz", "belum diamortisasi", "penurunan nilai")):
+                continue
+            if len(_label_before(_ln)) > 40:
+                continue
+            _amts = [a for a in amounts_in_line(_ln) if a]
+            if not _amts or abs(_amts[0]) in _seen:
+                continue
+            _seen.add(abs(_amts[0]))
+            _da += abs(_amts[0]) * mult
+            _da_n += 1
+        if _da_n:
+            fields["ebitda"] = fields["operating_income"] + _da
+            evidence["ebitda"] = f"derived: operating_income + depreciation/amortization notes ({_da_n} line{'s' if _da_n > 1 else ''})"
+            field_meta["ebitda"] = {"level": "derived", "match": "derived", "table": field_meta.get("operating_income", {}).get("table"), "column_year": period["year"], "page": field_meta.get("operating_income", {}).get("page"), "score": field_meta.get("operating_income", {}).get("score")}
     components = {k: fields.pop(k) for k in ("current_assets", "noncurrent_assets", "current_liabilities", "noncurrent_liabilities", "nci") if k in fields}
     company = None
     m = re.search(r"\b(PT\s+[A-Z][A-Za-z0-9&.\- ()]{2,60}?)(?:\bTbk\b|\n|$)", text[:8000])
