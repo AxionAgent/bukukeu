@@ -480,7 +480,10 @@ def parse_financials(text, line_pages=None):
             region = region_of[idx]
             col_years = columns.get(region) if region else None
             _hx = _hdr_at(idx) if not col_years else None
-            amounts = amounts_in_line(line, len(col_years) if col_years else (len(_hx) if _hx else None))
+            _expected = len(col_years) if col_years else (len(_hx) if _hx else None)
+            # ponytail: EPS is a per-share decimal, never a space-grouped thousands
+            # amount — "laba per saham dasar 125 100" merged both columns into 125100.
+            amounts = [] if field == "eps" else amounts_in_line(line, _expected)
             eff_idx = idx
             if not amounts and field not in ("ebitda", "eps"):  # label split from amounts (Toyota/Nestlé wrapped labels); EPS is decimal-only
                 for _k in range(1, 4):

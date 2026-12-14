@@ -48,6 +48,14 @@ assert 2024 in p["years"]
 assert "Revenue" not in server.template_summary(p, m) or True
 assert "net margin 10.0%" in server.template_summary(p, m)
 
+# EPS is a per-share decimal: space-separated current/prior columns must not merge
+# into one space-grouped thousands amount ("125 100" used to become 125100).
+_eps_id = server.parse_financials("Laba per saham dasar 125 100\n")
+assert _eps_id["fields"].get("eps") == 125, _eps_id["fields"]
+_eps_en = server.parse_financials("Basic earnings per share 1.25 1.00\n")
+assert _eps_en["fields"].get("eps") == 1.25, _eps_en["fields"]
+print("EPS column split OK:", _eps_id["fields"]["eps"], _eps_en["fields"]["eps"])
+
 # --- currency detection ---
 assert p["currency"]["code"] == "IDR" and p["currency"]["confidence"] == "high", p["currency"]
 assert p["currency"]["symbol"] == "Rp"
@@ -116,6 +124,7 @@ assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
 assert server.VERSION == "1.0.0-alpha.12", server.VERSION
 assert "V1.0.0-alpha.12" in open("index.html").read()
+assert "**V" + server.VERSION + "**" in open("README.md").read(), "README current-version line is stale"
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
