@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.10", server.VERSION
-assert "V1.0.0-alpha.10" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.11", server.VERSION
+assert "V1.0.0-alpha.11" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -531,6 +531,25 @@ assert _nl("Aset Lancar") == "aset lancar", _nl("Aset Lancar")
 _ps = server.parse_financials("Total Current Liability 5.000.000 4.500.000\n")
 assert _ps["components"]["current_liabilities"] == 5000000, _ps["components"]
 assert _ps["field_meta"]["current_liabilities"]["match"] == "fuzzy", _ps["field_meta"]
+_BM = ("LAPORAN LABA RUGI KONSOLIDASIAN 2025 2024\n"
+       "Penghasilan operasi lain 986.079 529.970 Other operating income\n"
+       "LABA USAHA 73.015.313 139.907.564 OPERATING PROFIT\n"
+       "LABA PERIODE BERJALAN 61.578.367 111.243.036 PROFIT FOR THE PERIOD\n"
+       "LABA PER SAHAM DASAR 0,0235 0,0425 BASIC EARNING PER SHARE\n"
+       "LAPORAN ARUS KAS KONSOLIDASIAN 2025 2024\n"
+       "Arus kas bersih dari aktivitas   Net cash flows from operating\n"
+       " operasi (Dipindahkan) 111.728.941 116.395.130 activities (Brought forward)\n"
+       "Arus kas bersih untuk aktivitas   Net cash flows for investing\n"
+       " investasi (Dipindahkan) (       56.349.866 ) (       18.809.851 ) activities (Brought forward)\n"
+       "Arus kas bersih untuk aktivitas   Net cash flows for financing\n"
+       " pendanaan (       46.964.464) (       76.966.861) activities\n")
+_pbm = server.parse_financials(_BM)
+assert _pbm["fields"]["operating_income"] == 73015313, _pbm["fields"]  # 'other operating income' must not win the tie over LABA USAHA
+assert _pbm["fields"]["net_income"] == 61578367, _pbm["fields"]  # laba periode berjalan, not the EPS line
+assert _pbm["fields"]["operating_cash_flow"] == 111728941 and _pbm["field_meta"]["operating_cash_flow"]["match"] == "fragment", _pbm["field_meta"]
+assert _pbm["fields"]["investing_cash_flow"] == -56349866, _pbm["fields"]
+assert _pbm["fields"]["financing_cash_flow"] == -46964464, _pbm["fields"]
+assert server.parse_financials("Laba bersih per saham dasar 0,0235\n")["fields"].get("net_income") is None  # EPS line never net income
 _pg = server.parse_financials("Cover\nFiller line\nTotal revenue 100000\n", line_pages=[1, 1, 7])
 assert _pg["field_meta"]["revenue"]["page"] == 7, _pg["field_meta"]
 assert isinstance(_pg["field_meta"]["revenue"]["score"], int), _pg["field_meta"]

@@ -1,0 +1,30 @@
+{
+  "fields": {
+    "revenue": 514992596,
+    "gross_profit": 151881980,
+    "operating_income": 73015313,
+    "net_income": 61578367,
+    "total_assets": 398343173,
+    "total_liabilities": 92724426,
+    "equity": 305618747,
+    "cash": 43861261,
+    "eps": 0.0235,
+    "operating_cash_flow": 111728941,
+    "investing_cash_flow": -56349866,
+    "financing_cash_flow": -46964464,
+    "ebitda": 441201106
+  },
+  "currency": "USD",
+  "period_year": 2025,
+  "period_months": 9,
+  "balance": true,
+  "metrics": {
+    "net_margin": 0.1196,
+    "gross_margin": 0.2949,
+    "operating_margin": 0.1418,
+    "roe": 0.2687,
+    "revenue_growth": -0.2831,
+    "net_income_growth": -0.4465
+  },
+  "tolerance": 1e-06
+}

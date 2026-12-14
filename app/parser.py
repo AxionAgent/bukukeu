@@ -12,7 +12,7 @@ FIELDS = {
     "gross_profit": r"(laba\s+kotor|gross\s+profit)",
     "operating_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?(?:usaha|operasi|operasional)|operating\s+(income|profit))",
     "ebitda": r"\bebitda\b",
-    "net_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?bersih|laba\s+tahun\s+berjalan|rugi\s+(?:bersih|tahun\s+berjalan)|net\s+(income|profit|earnings|loss)|profit\s+for\s+the\s+year)",
+    "net_income": r"(laba\s+(?:\(\s*rugi\s*\)\s*)?bersih|laba\s+(?:tahun|periode)\s+berjalan|rugi\s+(?:bersih|tahun\s+berjalan|periode\s+berjalan)|net\s+(income|profit|earnings|loss)|profit\s+for\s+the\s+(?:year|period))",
     "total_assets": r"(total\s+aset(?!\s+(?:lancar|tidak\s+lancar))|jumlah\s+aset(?!\s+(?:lancar|tidak\s+lancar))|total\s+assets(?!\s+(?:current|non[-\s]?current)))",
     "total_liabilities": r"(total\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|jumlah\s+liabilitas(?!\s+(?:jangka|dan\s+ekuitas))|total\s+liabilities(?!\s+(?:current|non[-\s]?current|and\s+equity)))",
     "equity": r"(total\s+ekuitas|total\s+equity|ekuitas\s+yang\s+dapat\s+diatribusikan|jumlah\s+ekuitas|shareholders?['’]?\s*equity|total\s+shareholders?['’]?\s*(?:equity|deficit))",
@@ -28,12 +28,22 @@ FIELDS = {
     "investing_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:used\s+in|provided\s+by|from|generated\s+from)\s+investing\s+activities|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+investasi|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+investasi|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:investing\s+activities|aktivitas\s+investasi))",
     "financing_cash_flow": r"(net\s+cash\s+(?:flows?\s+)?(?:used\s+in|provided\s+by|from|generated\s+from)\s+financing\s+activities|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari\s*\(digunakan\s+untuk\)|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk|digunakan\s+untuk|dari)\s+aktivitas\s+pendanaan|arus\s+kas\s+bersih\s+(?:dari|(?:yang\s+)?diperoleh\s+dari|yang\s+digunakan\s+untuk)\s+aktivitas\s+pendanaan|(?:net\s+cash\s+flows?\s+(?:provided\s+by|used\s+in|generated\s+from)|kas\s+(?:bersih|neto)\s+(?:(?:yang\s+)?diperoleh\s+dari|(?:yang\s+)?digunakan\s+untuk))\s+(?:\S+\s+){1,8}?(?:financing\s+activities|aktivitas\s+pendanaan))",
 }
+# Wrapped CF totals in bilingual ID reports: the activity word lands on the
+# amount line alone ("operasi (Dipindahkan) 111.728.941"), so the full phrase
+# never matches one line — bilingual columns also interleave the joined lines.
+# Fragment candidates score -15 in parse_financials, so a full-phrase section
+# total still outranks a fragment subtotal when both exist.
+CF_FRAGMENTS = {
+    "operating_cash_flow": r"(operasi\s*\(dipindahkan\)|operations\s*\(brought\s+forward\)|operating\s+activities\s*\(brought\s+forward\))",
+    "investing_cash_flow": r"(investasi\s*\(dipindahkan\)|investing\s+activities\s*\(brought\s+forward\))",
+    "financing_cash_flow": r"(pendanaan\s*\(dipindahkan\)|financing\s+activities\s*\(brought\s+forward\)|^\s*pendanaan\s+(?:\(|\d))",
+}
 # reject "other income" style lines for main fields
 SKIP_IF = {
     "revenue": ("lain-lain", "other", "general and administrative", "of units", "cost of", "costs of", "beban pokok", "harga pokok"),
-    "net_income": ("lain-lain", "other"),
+    "net_income": ("lain-lain", "other", "per saham", "per share"),
     "gross_profit": ("lain-lain", "other"),
-    "operating_income": ("underlying", "segment"),
+    "operating_income": ("underlying", "segment", "lain", "other"),
     "eps": ("underlying",),
     "cash": ("kenaikan", "awal tahun", "akhir tahun", "increase in", "beginning of", "at end of", "fluktuasi"),
 }
@@ -125,6 +135,22 @@ def detect_period(text, years):
         return found
     return {"year": years[0] if years else None, "date": None}
 
+def _spaced_paren_neg(line, m):
+    """Wide-spaced accounting negative '( 56.349.866 )': NUM_RE sees the bare
+    token (with or without adjacent ')'), so check '(' before with only
+    spaces between, and ')' right after the token or after spaces."""
+    b = m.start() - 1
+    while b >= 0 and line[b] == " ":
+        b -= 1
+    if b < 0 or line[b] != "(":
+        return False
+    if line[m.end() - 1] == ")":
+        return True
+    e = m.end()
+    while e < len(line) and line[e] == " ":
+        e += 1
+    return e < len(line) and line[e] == ")"
+
 
 def amounts_in_line(line, expected=None):
     """Ordered amount-column values: thousand-grouped (9.999.999 / 1,234,567 / 91 354) or plain >=6-digit ints.
@@ -153,7 +179,11 @@ def amounts_in_line(line, expected=None):
             if chunks:
                 tagged.extend((first[0].start(), (-1 if neg else 1) * float("".join(c))) for c in chunks)
     if not tagged:
-        tagged.extend((m.start(), parse_number(m.group().replace(" ", ""))) for m in first)
+        for m in first:
+            _v = parse_number(m.group().replace(" ", ""))
+            if _v is not None and _v > 0 and _spaced_paren_neg(line, m):
+                _v = -_v
+            tagged.append((m.start(), _v))
     for m in NUM_RE.finditer(line):
         if any(s <= m.start() < e for s, e in spans):
             continue
@@ -162,7 +192,10 @@ def amounts_in_line(line, expected=None):
         if re.fullmatch(r"(19|20)\d\d", t):
             continue
         if re.fullmatch(r"\d{1,3}([.,]\d{3})+([.,]\d{1,2})?", t) or (t.isdigit() and len(t) >= 6):
-            tagged.append((m.start(), parse_number(raw)))
+            _v = parse_number(raw)
+            if _v is not None and _v > 0 and _spaced_paren_neg(line, m):
+                _v = -_v
+            tagged.append((m.start(), _v))
     if tagged:
         for m in re.finditer(r"(?<!\S)(?:—|–|−)(?!\S)|(?<=\s)-(?=\s)", line):
             tagged.append((m.start(), None))
@@ -436,7 +469,9 @@ def parse_financials(text, line_pages=None):
         home = FIELD_REGION.get(field)
         best = None  # (score, value, line, meta) — hierarchy/table/period-aware candidate choice
         for idx, line in enumerate(lines):
-            if not rx.search(line) and (field, idx) not in fuzzy_hits:
+            _frag = CF_FRAGMENTS.get(field)
+            _frag_hit = bool(_frag and re.search(_frag, line, re.I))
+            if not rx.search(line) and (field, idx) not in fuzzy_hits and not _frag_hit:
                 if not (field.endswith("_cash_flow") and idx + 1 < len(lines) and not amounts_in_line(line) and rx.search(line + " " + lines[idx + 1])):
                     continue
             low = line.lower()
@@ -503,6 +538,8 @@ def parse_financials(text, line_pages=None):
             fuzzy_only = (field, idx) in fuzzy_hits and not rx.search(line)
             if fuzzy_only:
                 score += (fuzzy_hits[(field, idx)] - 80) // 2  # fuzzy label bonus; exact regex candidates still win ties
+            if _frag_hit and not rx.search(line):
+                score -= 15  # wrapped-label fragment; full-phrase total outranks it
             if region is not None and home is not None:
                 score += 50 if region == home else -40
             if amounts:
@@ -529,7 +566,7 @@ def parse_financials(text, line_pages=None):
             if field == "cash" and value < 0:
                 score -= 70  # cash balance cannot be negative; fragments skip this
             if best is None or score > best[0]:
-                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year, "page": _page(eff_idx), "score": score, "match": "fuzzy" if fuzzy_only else "regex"}, prior)
+                best = (score, value, line, {"level": _level(field, low), "table": region, "column_year": col_year, "page": _page(eff_idx), "score": score, "match": "fuzzy" if fuzzy_only else "fragment" if (_frag_hit and not rx.search(line)) else "regex"}, prior)
         if best is not None:
             _, value, line, meta, prior = best
             fields[field] = value if field == "eps" else value * mult

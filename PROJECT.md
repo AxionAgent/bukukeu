@@ -71,6 +71,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 **1.0.0-alpha.9** — Local semi-auto retrain: miner suggests a field per candidate label (stemmed token containment + token_sort, polarity-safe), `--write` emits `proposals.json`, human-approved `--apply` inserts phrases into the ontology. No LLM, no auto-apply. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
 
 **1.0.0-alpha.10** — Frontend upload progress bar (XHR upload % then indeterminate analyzing state) and refresh-proof results: last analysis persists in `localStorage` and restores on reload. `test_server.py` ALL CHECKS PASS.
+**1.0.0-alpha.11** — Baramulti Suksessarana parse fixes: wrapped `(Dipindahkan)` cash-flow fragments, spaced-paren negatives, `laba periode berjalan`, other-operating-income guard. Golden set 7/7 PASS; `test_server.py` ALL CHECKS PASS.
 
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.

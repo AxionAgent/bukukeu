@@ -6,6 +6,11 @@ All notable changes to LapKeu are documented here. Format follows
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
+## [1.0.0-alpha.11] - 2026-12-14
+
+### Fixed
+- PT Baramulti Suksessarana (USD, Sep-2025) analysis gaps: cash-flow totals wrapped onto the amount line as `operasi (Dipindahkan)` / bare `pendanaan` fragments now parse (fragment candidates score −15 so full-phrase totals still outrank them); wide-spaced accounting negatives `( 56.349.866 )` keep their sign; `LABA PERIODE BERJALAN` / `PROFIT FOR THE PERIOD` recognized as net income, EPS `per saham` lines barred from net income, and `Other operating income` no longer ties out `LABA USAHA` for operating income. New golden pair `corpus/baramulti-2025`; golden set 7/7 PASS.
+
 ## [1.0.0-alpha.10] - 2026-12-14
 
 ### Added
