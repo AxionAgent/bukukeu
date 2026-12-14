@@ -164,3 +164,20 @@ def archive_upload(data, filename, parsed, pages, verdict):
         json.dump(meta, fh, indent=2, ensure_ascii=False)
     os.replace(_sidecar + ".tmp", _sidecar)
     return {"stored_as": stored_as, "sha256": sha, "duplicate": False, "content_fingerprint": fp}
+
+
+def log_failure(stored_as, missing, balance_ok=None, low_score=None, error=None):
+    """Append one JSONL line per partial/failed parse (failure-mining corpus).
+
+    ponytail: append-only, never raises — logging must not fail an upload.
+    Read by mine_failures.py; proposals reviewed by a human before
+    phrases land in app/ontology.py."""
+    entry = {"ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+             "stored_as": stored_as, "missing": missing, "balance_ok": balance_ok,
+             "low_score": low_score or {}, "error": error}
+    try:
+        path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "failures.jsonl")
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass

@@ -5,6 +5,11 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+## [1.0.0-alpha.8] - 2026-12-14
+
+### Added
+- Failure mining: every partial/failed parse appends one JSONL line to `failures.jsonl` (missing fields, low-score fields <60, `balance_ok`, errors incl. parse crashes and no-text 422s); logging never fails an upload. New `mine_failures.py` aggregates missing-field counts and lists amount-line labels the fuzzy layer missed — candidate phrases for `app/ontology.py`. Proposals only: no auto-retraining, a human reviews before phrases land.
+
 ## [1.0.0-alpha.7] - 2026-12-14
 
 ### Added

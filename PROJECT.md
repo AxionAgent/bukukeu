@@ -66,6 +66,8 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **1.0.0-alpha.7** — Derived EBITDA when report has no EBITDA amount row (Wijaya Karya Q3-2026: only covenant-ratio mentions, direct-method CF): operating income + D&A expense-note amounts (first column, value-deduped, accumulated/discount/unamortized excluded), tagged `match: derived`; absent D&A notes → stays `n/a`. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
 
+**1.0.0-alpha.8** — Failure mining: partial/failed parses logged to `failures.jsonl` (missing/low-score fields, balance mismatch, errors); `mine_failures.py` aggregates and proposes unknown amount-line labels as candidate ontology phrases. No auto-retraining — human approves phrases before they land. Golden set 6/6, `test_server.py` ALL CHECKS PASS.
+
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
 - [x] **0.6.0** — `content_fingerprint` (company+period+currency+fields hash) in sidecar/response: visually-different copies of same statement both stored, grouped for dataset dedupe.

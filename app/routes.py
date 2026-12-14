@@ -6,8 +6,8 @@ from flask import Blueprint, jsonify, request, send_file
 from .config import INDEX_HTML, MAX_BYTES, MAX_PAGES, VERSION
 from .extraction import _extract_paged
 from .metrics import compute_metrics
-from .parser import parse_financials
-from .storage import _upload_dir, archive_upload, validate_upload
+from .parser import FIELDS, parse_financials
+from .storage import _upload_dir, archive_upload, log_failure, validate_upload
 from .summary import llm_summary, template_summary
 
 bp = Blueprint("main", __name__)
@@ -63,15 +63,25 @@ def upload():
                        pages=pages, scan=verdict["scan"]), 422
     if len(text.strip()) < 50:
         arch = _try_archive(None, pages)
+        log_failure(arch["stored_as"], [], None, None, "no extractable text")
         return jsonify(error="No extractable text found (OCR unavailable or found no text).",
                        filename=os.path.basename(filename), pages=pages, stored_as=arch["stored_as"],
                        sha256=arch["sha256"], duplicate=arch["duplicate"],
                        content_fingerprint=arch.get("content_fingerprint"), scan=verdict["scan"],
                        **({"archive_error": arch["archive_error"]} if "archive_error" in arch else {})), 422
-    parsed = parse_financials(text, line_pages)
+    try:
+        parsed = parse_financials(text, line_pages)
+    except Exception as e:
+        log_failure(None, [], None, None, f"parse: {e}")
+        raise
     arch = _try_archive(parsed, pages)
     metrics = compute_metrics({**parsed["fields"], **parsed["components"]},
                               parsed.get("comparatives"), parsed["period"].get("months"))
+    _low = {f: m["score"] for f, m in parsed["field_meta"].items()
+            if isinstance(m.get("score"), (int, float)) and m["score"] < 60}
+    _missing = [f for f in FIELDS if f not in parsed["fields"] and f not in parsed["components"]]
+    if _missing or _low or metrics.get("balance_ok") is False:
+        log_failure(arch["stored_as"], _missing, metrics.get("balance_ok"), _low)
     source, summary, llm_error = "nlp-template", template_summary(parsed, metrics), None
     try:
         llm = llm_summary(parsed, metrics, text)

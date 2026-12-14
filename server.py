@@ -19,7 +19,7 @@ from app.parser import (
 )
 from app.storage import (
     _REJECT_KEYS, _clamscan, _content_fingerprint, _pdf_active_content, _slug,
-    _upload_dir, archive_upload, validate_upload,
+    _upload_dir, archive_upload, log_failure, validate_upload,
 )
 from app.summary import fmt, llm_summary, template_summary
 

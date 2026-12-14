@@ -114,8 +114,8 @@ assert server.detect_period_months("Gaji bulanan dibayar setiap bulan\n") is Non
 assert server.detect_period_months("Untuk periode satu bulan yang berakhir 31 Agustus 2026\n") == 1
 assert server.detect_period_months("For the month ended August 31, 2026\n") == 1
 assert server.detect_period_months("LAPORAN POSISI KEUANGAN (NERACA) BULANAN\n") == 1
-assert server.VERSION == "1.0.0-alpha.7", server.VERSION
-assert "V1.0.0-alpha.7" in open("index.html").read()
+assert server.VERSION == "1.0.0-alpha.8", server.VERSION
+assert "V1.0.0-alpha.8" in open("index.html").read()
 
 # subtotal labels must skip component lines; prose EBITDA ignored; "Kas dan bank" label
 ps = server.parse_financials("Total Aset Lancar 100\nTotal Aset Tidak Lancar 150\nTOTAL ASET 250\nTotal liabilitas jangka pendek 40\nTotal liabilitas jangka panjang 50\nTOTAL LIABILITAS 90\nKas dan bank 777\namortisasi (EBITDA) dibagi bunga\n1\n")
@@ -381,6 +381,9 @@ try:
             _resp = _s.recv(4096).decode("latin1")
         assert " 400 " in _resp.splitlines()[0], _resp[:200]
     print("HTTP /api/upload OK:", json.dumps(result["fields"]), result["summary"][:80], "...")
+    _flog = [json.loads(_l) for _l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "failures.jsonl")) if _l.strip()]
+    assert any(e["stored_as"] == result["stored_as"] and e["missing"] for e in _flog), _flog[-3:]
+    print("failure log OK:", len(_flog), "entries")
     _get_req = urllib.request.Request(f"http://127.0.0.1:{port}/api/files/{result['stored_as']}")
     with urllib.request.urlopen(_get_req, timeout=15) as _get_resp:
         assert _get_resp.status == 200 and "pdf" in _get_resp.headers.get("Content-Type", "")
