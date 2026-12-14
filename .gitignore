@@ -4,6 +4,7 @@ server.log
 failures.jsonl
 proposals.json
 uploads/
+corpus/
 *.pdf
 _check.js
 .DS_Store

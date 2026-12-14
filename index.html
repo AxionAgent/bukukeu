@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="page-type" content="upload">
 <meta name="site-kind" content="software">
-<title>LapKeu V1.0.0-alpha.11 - Upload PDF Finance Report</title>
+<title>BukuKeu V1.0.0-alpha.12 - Upload PDF Finance Report</title>
 <style>
 :root{--bg:#0a0e17;--bg-subtle:#111827;--fg:#f1f5f9;--muted:#94a3b8;--accent:#10b981;--border:#1e293b}
 *{box-sizing:border-box}
@@ -60,7 +60,7 @@ h1{font-weight:600;font-size:1.5rem;margin:0 0 .5rem;text-align:center}
 </head>
 <body>
 <main class="upload-container">
-<h1>LapKeu V1.0.0-alpha.11</h1>
+<h1>BukuKeu V1.0.0-alpha.12</h1>
 <p class="headline">Upload pdf finance report here</p>
 <form id="uploadForm" enctype="multipart/form-data">
 <div class="drop-zone" id="dropZone">
@@ -87,7 +87,7 @@ const dropZone=document.getElementById('dropZone'),fileInput=document.getElement
 let uploading=false,currentResult=null,prevResult=null;
 const progressWrap=document.getElementById('progressWrap'),progressBar=document.getElementById('progressBar'),progressFill=document.getElementById('progressFill');
 const clearResult=()=>{resultDiv.replaceChildren();resultDiv.style.display='none';viewerDiv.hidden=true;pdfFrame.removeAttribute('src');};
-fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.version){const h=document.querySelector('h1');if(h)h.textContent='LapKeu '+j.version;document.title='LapKeu '+j.version+' - Upload PDF Finance Report';}}).catch(()=>{});
+fetch('/api/health').then(r=>r.ok?r.json():null).then(j=>{if(j&&j.version){const h=document.querySelector('h1');if(h)h.textContent='BukuKeu '+j.version;document.title='BukuKeu '+j.version+' - Upload PDF Finance Report';}}).catch(()=>{});
 const preventDefaults=e=>{e.preventDefault();e.stopPropagation();};
 ['dragenter','dragover','dragleave','drop'].forEach(n=>dropZone.addEventListener(n,preventDefaults));
 ['dragenter','dragover'].forEach(n=>dropZone.addEventListener(n,()=>dropZone.classList.add('dragover')));
@@ -147,7 +147,7 @@ return t;
 function download(name,blob){
 const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
 }
-function exportName(ext){return 'lapkeu-'+(currentResult.filename||'report').replace(/\.pdf$/i,'')+'.'+ext;}
+function exportName(ext){return 'bukukeu-'+(currentResult.filename||'report').replace(/\.pdf$/i,'')+'.'+ext;}
 function exportCsv(){
 const f=effectiveFields(),m=currentResult.metrics||{};const esc=v=>{const s=String(v);return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;};
 const lines=[['section','item','value'].join(',')];
@@ -209,7 +209,7 @@ resultDiv.style.display='block';
 const setProgress=p=>{progressWrap.style.display='block';progressWrap.classList.remove('indet');progressFill.style.width=p+'%';progressBar.setAttribute('aria-valuenow',p);};
 const setIndet=()=>{progressWrap.style.display='block';progressWrap.classList.add('indet');progressBar.removeAttribute('aria-valuenow');};
 const hideProgress=()=>{progressWrap.style.display='none';progressWrap.classList.remove('indet');progressFill.style.width='0';};
-try{const saved=JSON.parse(localStorage.getItem('lapkeu:lastResult')||'null');if(saved&&saved.current&&saved.current.fields){currentResult=saved.current;prevResult=saved.prev||null;renderResult(currentResult);showStatus('Showing last result. Upload a new PDF to replace it.');}}catch(_){}
+try{const saved=JSON.parse(localStorage.getItem('bukukeu:lastResult')||localStorage.getItem('lapkeu:lastResult')||'null');if(saved&&saved.current&&saved.current.fields){currentResult=saved.current;prevResult=saved.prev||null;renderResult(currentResult);showStatus('Showing last result. Upload a new PDF to replace it.');}}catch(_){}
 form.addEventListener('submit',e=>{
 e.preventDefault();
 if(uploading)return;
@@ -226,7 +226,7 @@ xhr.onload=()=>{
 let j={};try{j=JSON.parse(xhr.responseText)||{};}catch(_){}
 if(xhr.status<200||xhr.status>=300){fail(j.error||('HTTP '+xhr.status));return;}
 prevResult=currentResult;currentResult=j;renderResult(j);showStatus('Upload complete.','success');
-try{localStorage.setItem('lapkeu:lastResult',JSON.stringify({current:j,prev:prevResult}));}catch(_){}
+try{localStorage.setItem('bukukeu:lastResult',JSON.stringify({current:j,prev:prevResult}));}catch(_){}
 done();};
 xhr.onerror=()=>fail('network error');
 xhr.ontimeout=()=>fail('timed out, try a smaller PDF');

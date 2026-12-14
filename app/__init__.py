@@ -1,4 +1,4 @@
-"""LapKeu Flask application factory.
+"""BukuKeu Flask application factory.
 
 ponytail: no slow-client timeout (old http.server Handler.timeout=30 dropped
 with the stdlib server). Upgrade: gunicorn/CTV-style timeout if ever served

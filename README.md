@@ -1,4 +1,4 @@
-# LapKeu
+# BukuKeu
 
 Upload a stock financial report (PDF) and get extracted financials, ratios, and
 the reporting currency — processed locally by deterministic NLP, with an
@@ -10,9 +10,11 @@ follows [Semantic Versioning](https://semver.org/): see
 
 ## Run
 
-Requirements: Python 3.12+ (developed on Termux / Python 3.14), `pypdf`
-installed (`pip install pypdf`). `pdftotext` (poppler) is used as a fallback
-extractor when available.
+Requirements: Python 3.12+ (developed on Termux / Python 3.14):
+`pip install -r requirements.txt` (Flask + `pypdf`, plus pinned
+`rapidfuzz`/`nltk` parser layers — parser degrades gracefully without them).
+Optional system tools: `pdftotext` (poppler) text fallback, and
+`pdftoppm` + `tesseract` (ENG) OCR fallback for scanned PDFs.
 
 ```sh
 PORT=3000 python3 server.py
@@ -30,7 +32,7 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 | Endpoint | Description |
 |---|---|
 | `GET /` | Upload page (`index.html`) |
-| `GET /api/health` | `{"ok": true, "version": "V1.0.0-alpha.11", "llm": <bool>}` |
+| `GET /api/health` | `{"ok": true, "version": "V1.0.0-alpha.12", "llm": <bool>}` |
 | `POST /api/upload` | Multipart field `pdf` → JSON result (below) |
 
 `POST /api/upload` returns extracted fields, evidence lines, ratios,
@@ -54,13 +56,14 @@ python3 test_server.py   # unit + HTTP end-to-end self-check, expects ALL CHECKS
 ```
 
 Errors: non-PDF → `400`, >25MB → `413`, no extractable text (scanned PDF) →
-`422` (OCR not implemented yet).
+`422` (even after `pdftotext`/OCR fallback).
 
 Uploaded PDFs are validated (magic, 25MB + 500-page caps, fail-closed PDF
 object-tree scan rejecting `/JavaScript`/`/JS`/`/Launch`, unreadable or
 too-deep structures, ClamAV when installed — `error` status → 502) and
 archived to `uploads/` (override with `UPLOAD_DIR`) for corpus/training
-use — storage is always on. Files are renamed
+use — storage is always on. `uploads/` is a gitignored runtime directory
+(never committed) and is recreated on demand. Files are renamed
 `{company}_{year}_{currency}_{timestamp}_{sha256-12}.pdf` with
 a sidecar `.json` (original name, sha256, pages, parsed fields, scan
 verdict). Duplicates (same sha256) are not stored twice. Response adds
@@ -78,6 +81,9 @@ Without a key, summaries come from a deterministic NLP template built only
 from extracted fields. With an OpenAI-compatible key, the LLM writes the
 summary using only the extracted JSON (failure falls back to the template,
 reported as `llm_error`):
+Currently dormant in this deployment: no key is configured and the
+deterministic template is the summary path in use (user directive
+2026-12-14: no external LLM); the code path is retained untouched.
 The `llm_summary` form field is ignored; there is no opt-out.
 
 ```sh
@@ -110,7 +116,13 @@ use it when adding reports in other languages/currencies/scales/layouts:
 
 Expected JSON: `fields` (null = expect absent, omit = unchecked), `currency`,
 `period_year`, `period_months`, `balance`, `metrics`, `tolerance`, `strict`.
-PDFs are gitignored fixtures; missing PDF = SKIP. Seeded entry: TOSK H1 2025.
+PDFs are **not in the repo**: `corpus/` is gitignored and the local PDFs
+were deleted in the 2026-12-14 cleanup (core-program-only push). The 7
+tracked `*.expected.json` pins remain (baramulti-2025, bca-2025,
+ir-mandiri-2026juli, nestle-annual-review-2025, nvda-fy2026, tosk-2025h1,
+toyota-integrated-2025); until report PDFs are re-copied into `corpus/`
+locally, `eval_reports.py` reports 7 SKIP. Never commit PDFs — forcing
+one in needs `git add -f`, and that is by design.
 
 ## Versioning
 

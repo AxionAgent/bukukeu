@@ -1,4 +1,4 @@
-# Architecture — LapKeu
+# Architecture — BukuKeu
 
 Single-page frontend (`index.html`) + Flask backend (`app/` package, entrypoint
 `server.py`; `Flask` + `pypdf`), served on port 3000. No build step, no
@@ -28,14 +28,14 @@ flowchart LR
 
 | Piece | Role |
 |---|---|
-| `extract_pdf_text(data)` | `pypdf.PdfReader` text per page; fallback `pdftotext -layout - -`. |
+| `extract_pdf_text(data)` | `pypdf.PdfReader` text per page; fallback `pdftotext -layout - -`; OCR fallback (`pdftoppm` + `tesseract`, ENG, ≤50pp) when extracted text is near-empty. |
 | `parse_number(token)` | ID `1.234.567,89`, EN `1,234,567.89`, thousands, decimals, `(1,234)` negatives. Single-separator 3-digit (`1.234`) = ID thousands (documented misread risk for EN decimals). |
 | `first_value_in_line(line)` | First number after a label; skips a leading year column. |
 | `detect_scale(text)` | `dalam jutaan/miliaran/triliunan/ribuan`, `in millions/billions/trillions/thousands` → multiplier. EPS is never scaled. |
 | `FIELDS` / `SKIP_IF` | ID+EN label regexes (revenue … EPS); lines containing `lain-lain`/`other` skipped. |
 | `compute_metrics(f)` | Net/gross/operating margin, ROA, ROE, debt/equity, asset turnover (4dp, `None` on missing/0 denominator). |
-| `template_summary` / `llm_summary` | Deterministic summary always available; LLM (OpenAI-compatible, 30s timeout) only rephrases extracted JSON, falls back to template with `llm_error`. |
-| `storage.validate_upload` / `archive_upload` | Active-content object-tree scan (fail-closed), optional ClamAV; validated PDFs archived under `uploads/` with JSON sidecar. |
+| `template_summary` / `llm_summary` | Deterministic summary always available; LLM (OpenAI-compatible, 30s timeout) only rephrases extracted JSON, falls back to template with `llm_error`. Dormant in the current deployment (no key configured; no-external-LLM directive 2026-12-14). |
+| `storage.validate_upload` / `archive_upload` | Active-content object-tree scan (fail-closed), optional ClamAV; validated PDFs archived under `uploads/` with JSON sidecar. `uploads/` is gitignored runtime state, never committed. |
 | `routes` (Flask blueprint) | HTTP endpoints (index, health, upload, archived-file viewer/delete); `config.MAX_CONTENT_LENGTH` bounds request size. `server.py` is only the entrypoint + re-export shim. |
 
 ## Currency detection (`detect_currency`)

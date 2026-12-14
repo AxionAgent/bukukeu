@@ -1,4 +1,4 @@
-# Project — LapKeu
+# Project — BukuKeu
 
 ## Goal
 
@@ -8,9 +8,14 @@ locally, deterministically, without inventing numbers.
 
 ## Status
 
-Current version **V0.7.0** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
+Current version **V1.0.0-alpha.12** (see [CHANGELOG.md](CHANGELOG.md)). Runs on
 Termux (`PORT=3000 python3 server.py`, http://localhost:3000/).
 Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
+Post-cleanup state (2026-12-14): local PDFs removed (`corpus/*.pdf`,
+`uploads/`, root TOSK fixture) and `corpus/` gitignored — folder is core
+program only (~4M). Public remote: `codex31/bukukeu` (brand BukuKeu).
+Golden eval is dormant (7 SKIP) until report PDFs are re-copied into `corpus/` locally; `test_server.py`
+still passes (real-PDF/corpus checks skip when fixtures absent).
 
 ## Milestones
 
@@ -72,6 +77,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 **1.0.0-alpha.10** — Frontend upload progress bar (XHR upload % then indeterminate analyzing state) and refresh-proof results: last analysis persists in `localStorage` and restores on reload. `test_server.py` ALL CHECKS PASS.
 **1.0.0-alpha.11** — Baramulti Suksessarana parse fixes: wrapped `(Dipindahkan)` cash-flow fragments, spaced-paren negatives, `laba periode berjalan`, other-operating-income guard. Golden set 7/7 PASS; `test_server.py` ALL CHECKS PASS.
+**1.0.0-alpha.12** — Brand renamed LapKeu → BukuKeu; repo cleanup before first push (local PDFs removed, `corpus/` gitignored, golden eval dormant 7 SKIP until PDFs re-copied locally); first public GitHub release `codex31/bukukeu`. Docs corrected to post-cleanup state; `test_server.py` ALL CHECKS PASS.
 
 - [x] **0.4.0** — Dataset variety tuning (BCA/NVDA/Toyota/Nestle/Mandiri IR): layout preference, space-grouped amounts, CHF, scoring bonuses, bare-Sales, scale-by-frequency, period override. Golden set 6/6 PASS.
 - [x] **0.5.0** — Upload archive for training corpus: validated PDFs stored in `uploads/` renamed `{company}_{year}_{currency}_{ts}_{sha12}.pdf` + sidecar JSON; object-tree active-content rejection, optional ClamAV, sha256 dedupe. Rejected files never stored.
@@ -84,7 +90,7 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 - Per-year field sets (full multi-year extraction beyond the period column).
 - Mixed-currency statements at column level.
-- Real LLM key configuration + summary quality check against the template.
+- External LLM: out of scope by user directive (2026-12-14) — deterministic local pipeline only; dormant `llm_summary` code retained untouched.
 - Auth/multi-user — only if deployment scope demands it (YAGNI until then).
 
 ### Stage E plan (audit Stage 4: product features)
@@ -99,12 +105,11 @@ Self-check: `python3 test_server.py` → `ALL CHECKS PASS`.
 
 - Scanned PDF → ENG OCR fallback when `pdftoppm`+`tesseract` installed (first 50 pages); otherwise 422. Multi-year tables take first number after label.
 - `1.234` treated as ID thousands (EN decimal misreads; main impact EPS).
-- LLM is optional and off without `OPENAI_API_KEY`; template summary is the
-  guaranteed path.
+- LLM is optional and off without `OPENAI_API_KEY` (dormant in the current deployment); template summary is the guaranteed path.
 
 ## Principles
 
-- Boring over clever: stdlib + `pypdf`, single-file frontend, no framework.
+- Boring over clever: Flask + `pypdf` (+ rapidfuzz/nltk parser layers), single-file frontend, no build step.
 - Deterministic extraction first; LLM only summarizes extracted data.
 - Every change: SemVer bump + CHANGELOG entry + green self-check (see
   [AGENTS.md](AGENTS.md)).

@@ -1,4 +1,4 @@
-# AGENTS.md — working in LapKeu
+# AGENTS.md — working in BukuKeu
 
 ## Ground rules
 
@@ -12,17 +12,26 @@
 
 ## Stack constraints (don't regress)
 
-- Backend: Python stdlib + `pypdf` only. No frameworks, no new dependencies
-  without explicit approval. Single-file frontend, no build step.
+- Backend: Flask + `pypdf` (`requirements.txt` also pins `rapidfuzz`/`nltk`
+  parser layers). No new dependencies without explicit approval.
+  Single-file frontend, no build step.
 - Deterministic NLP regex extraction (ID + EN labels) runs **before** any
   LLM. LLM summary may use only extracted fields/ratios/currency — never
-  invent numbers — and must fall back to the template on failure.
+  invent numbers — and must fall back to the template on failure. The
+  existing `llm_summary` code is dormant (no key configured; user
+  directive 2026-12-14: no external LLM — do not wire one up).
 - Frontend renders PDF-derived text via DOM `textContent`/`createElement`
   only. **Never `innerHTML`** (XSS from document text).
 - Currency: never guess. No evidence or a tie → `code: null`,
-  `confidence: "none"`. See `detect_currency` in `server.py`.
-- Known limits: scanned PDF → 422 (no OCR); multi-year tables take the first
+  `confidence: "none"`. See `detect_currency` in `app/parser.py`
+  (re-exported via the `server.py` shim).
+- Known limits: scanned PDF → ENG OCR fallback (`pdftoppm` + `tesseract`)
+  when installed, else 422; multi-year tables take the first
   number after the label; `1.234` is treated as ID thousands.
+- Repo hygiene: `corpus/*.pdf`, `uploads/`, `failures.jsonl`,
+  `proposals.json`, and `server.log` are gitignored local/runtime files —
+  never commit PDFs or big binaries. Tracked `corpus/*.expected.json`
+  pins stay tracked; new files under `corpus/` are ignored unless forced.
 
 ## Versioning (every update)
 

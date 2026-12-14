@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Golden-set eval harness for the LapKeu parser.
+"""Golden-set eval harness for the BukuKeu parser.
 
 The extractor is rule/scoring based (no trainable weights), so instead of ML
 training this harness measures field accuracy against hand-checked ground

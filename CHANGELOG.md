@@ -1,10 +1,19 @@
 # Changelog
 
-All notable changes to LapKeu are documented here. Format follows
+All notable changes to BukuKeu are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+
+## [Unreleased]
+
+## [1.0.0-alpha.12] - 2026-12-14
+
+### Changed
+- Repository cleanup before first git remote push (core program only): local `corpus/*.pdf` golden PDFs, `uploads/` archive, root TOSK fixture PDF, `failures.jsonl`, `proposals.json`, and `server.log` deleted (folder 114M → 3.9M); `corpus/` added to `.gitignore` alongside existing `uploads/`, `*.pdf`, and log ignores. Tracked `corpus/*.expected.json` pins remain; golden eval now reports 7 SKIP until report PDFs are re-copied into `corpus/` locally. No code changes — `test_server.py` still `ALL CHECKS PASS` (real-PDF/corpus checks skip when fixtures absent).
+- Display brand renamed LapKeu → BukuKeu: `index.html` title/heading, doc titles, startup banner, export filenames, and `localStorage` key (`bukukeu:lastResult`; previous `lapkeu:lastResult` still read for one-time migration). Folder name and internal identifiers unchanged.
+- First public release on GitHub: `codex31/bukukeu` (public). Version bumped to `1.0.0-alpha.12`; `test_server.py` `ALL CHECKS PASS`.
 
 ## [1.0.0-alpha.11] - 2026-12-14
 
