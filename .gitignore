@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 server.log
 failures.jsonl
+proposals.json
 uploads/
 *.pdf
 _check.js

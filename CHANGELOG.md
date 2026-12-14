@@ -5,6 +5,12 @@ All notable changes to LapKeu are documented here. Format follows
 [Semantic Versioning](https://semver.org/) — `MAJOR.MINOR.PATCH`:
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
+
+## [1.0.0-alpha.9] - 2026-12-14
+
+### Added
+- Local semi-auto retrain (no LLM): `mine_failures.py --write` assigns each candidate label a suggested field by stemmed token containment + similarity against ontology phrases (regex/fuzzy-matched labels excluded), writing `proposals.json`; after human edit/approval, `mine_failures.py --apply` inserts approved phrases into `app/ontology.py` (duplicates skipped). Nothing auto-applies; gates still required before commit.
+
 ## [1.0.0-alpha.8] - 2026-12-14
 
 ### Added
