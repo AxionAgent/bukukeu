@@ -6,6 +6,11 @@ All notable changes to LapKeu are documented here. Format follows
 PATCH = fixes/docs, MINOR = backward-compatible features,
 MAJOR = breaking changes. Single source of truth: [`VERSION`](VERSION).
 
+## [1.0.0-alpha.10] - 2026-12-14
+
+### Added
+- Frontend upload progress: determinate bar tracks XHR upload percentage, then indeterminate "Analyzing report…" while the server parses (fetch has no upload progress; `role=progressbar`, reduced-motion safe). Last successful result — plus previous, for comparison — persists in `localStorage` and restores on refresh; no re-upload needed.
+
 ## [1.0.0-alpha.9] - 2026-12-14
 
 ### Added
